@@ -1,0 +1,4 @@
+# NBA Bot Backend
+.env
+node_modules/
+dist/

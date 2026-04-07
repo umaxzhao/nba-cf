@@ -1,0 +1,172 @@
+{
+  "articles": [
+    {
+      "id": 1,
+      "type": "article",
+      "platform": "ESPN",
+      "title": "湖人 vs 勇士：赛后深度统计与关键回合解析",
+      "time": "5分钟前",
+      "status": "Live",
+      "author": "ESPN Stats & Info",
+      "thumbColor": "from-red-600 to-red-900",
+      "iconClass": "ri-bar-chart-fill",
+      "content": "在刚刚结束的一场惊心动魄的比赛中，洛杉矶湖人队以微弱优势击败了金州勇士队。勒布朗·詹姆斯在第四节最后阶段表现神勇，不仅命中了关键的三分球，还在防守端封盖了史蒂芬·库里的上篮。统计数据显示，湖人队在禁区得分上以 56-42 领先。"
+    },
+    {
+      "id": 2,
+      "type": "article",
+      "platform": "X",
+      "title": "勒布朗·詹姆斯：40,000 分里程碑背后的传奇之路",
+      "time": "12分钟前",
+      "status": "Hot",
+      "author": "@KingJames",
+      "thumbColor": "from-slate-700 to-black",
+      "iconClass": "ri-twitter-x-fill",
+      "content": "\"40,000 points and counting...\" 这不仅仅是一个数字，更是长达 21 个赛季巅峰状态的见证。全场观众起立鼓掌长达 3 分钟。社交媒体上，从贾巴尔到库里，无数球星发文致敬。"
+    },
+    {
+      "id": 3,
+      "type": "article",
+      "platform": "BR Sports",
+      "title": "交易截止日前瞻：西部强队寻求外线火炮",
+      "time": "1小时前",
+      "status": "Parsed",
+      "author": "BR Analysis",
+      "thumbColor": "from-orange-500 to-red-700",
+      "iconClass": "ri-file-list-3-fill",
+      "content": "根据内部人士透露，多支西部季后赛球队正在积极接洽底特律活塞队，试图引进其外线射手。消息称，湖人队愿意送出未来的选秀权以换取即战力。"
+    },
+    {
+      "id": 4,
+      "type": "article",
+      "platform": "Ins",
+      "title": "训练日记：库里的投篮机器式节奏",
+      "time": "30分钟前",
+      "status": "Indexed",
+      "author": "@StephenCurry30",
+      "thumbColor": "from-pink-500 via-purple-600 to-indigo-700",
+      "iconClass": "ri-instagram-fill",
+      "content": "一段来自斯蒂芬·库里私人训练营的视频今日走红。视频中，库里在底角连续命中 105 个三分球，且投篮手感始终保持一致。"
+    }
+  ],
+  "images": [
+    {
+      "id": 101,
+      "type": "image",
+      "platform": "Getty Images",
+      "title": "勒布朗·詹姆斯 40,000分里程碑纪念照",
+      "imageUrl": "https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1546519638-68e109498ffc?w=400",
+      "description": "勒布朗在达成40000分里程碑后的庆祝瞬间",
+      "tags": ["LeBron", "Lakers", "Milestone"],
+      "time": "1小时前"
+    },
+    {
+      "id": 102,
+      "type": "image",
+      "platform": "AP Photos",
+      "title": "库里底角三分命中瞬间",
+      "imageUrl": "https://images.unsplash.com/photo-1504450758481-7338bbe75c8a?w=800",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1504450758481-7338bbe75c8a?w=400",
+      "description": "斯蒂芬·库里标志性的三分投篮动作",
+      "tags": ["Curry", "Warriors", "ThreePointer"],
+      "time": "2小时前"
+    },
+    {
+      "id": 103,
+      "type": "image",
+      "platform": "NBA Photos",
+      "title": "湖人vs勇士赛场全景",
+      "imageUrl": "https://images.unsplash.com/photo-1461896836934- voices?w=800",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1461896836934-voices?w=400",
+      "description": "湖人主场对阵勇士的比赛现场",
+      "tags": ["Lakers", "Warriors", "Game"],
+      "time": "3小时前"
+    }
+  ],
+  "videos": [
+    {
+      "id": 201,
+      "type": "video",
+      "platform": "NBA.com",
+      "title": "湖人vs勇士第四节关键回合集锦",
+      "videoUrl": "https://example.com/video1.mp4",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1574623452334-1e0ac2b3ccb4?w=400",
+      "duration": "4:32",
+      "description": "第四节最后5分钟的所有关键回合剪辑",
+      "tags": ["Lakers", "Warriors", "Highlights"],
+      "time": "30分钟前"
+    },
+    {
+      "id": 202,
+      "type": "video",
+      "platform": "YouTube",
+      "title": "詹姆斯40000分致敬视频",
+      "videoUrl": "https://example.com/video2.mp4",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1608245449230-4ac19066d2d0?w=400",
+      "duration": "2:15",
+      "description": "勒布朗职业生涯40000分精彩进球混剪",
+      "tags": ["LeBron", "40000", "Tribute"],
+      "time": "1小时前"
+    },
+    {
+      "id": 203,
+      "type": "video",
+      "platform": "Twitter",
+      "title": "库里连续105记三分训练视频",
+      "videoUrl": "https://example.com/video3.mp4",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1519861531473-9200262188bf?w=400",
+      "duration": "1:45",
+      "description": "库里在训练中连续命中105个底角三分",
+      "tags": ["Curry", "Training", "ThreePointer"],
+      "time": "2小时前"
+    }
+  ],
+  "data": [
+    {
+      "id": 301,
+      "type": "data",
+      "platform": "NBA Stats",
+      "title": "勒布朗·詹姆斯 2023-24赛季数据统计",
+      "category": "球员数据",
+      "metrics": [
+        { "label": "场均得分", "value": "25.1" },
+        { "label": "场均助攻", "value": "7.8" },
+        { "label": "场均篮板", "value": "7.3" },
+        { "label": "三分命中率", "value": "41.2%" }
+      ],
+      "time": "实时更新",
+      "iconClass": "ri-line-chart-line"
+    },
+    {
+      "id": 302,
+      "type": "data",
+      "platform": "ESPN Stats",
+      "title": "湖人 vs 勇士 比赛详细数据",
+      "category": "比赛数据",
+      "metrics": [
+        { "label": "湖人得分", "value": "118" },
+        { "label": "勇士得分", "value": "115" },
+        { "label": "三分命中差", "value": "12-18" },
+        { "label": "禁区得分差", "value": "56-42" }
+      ],
+      "time": "刚刚结束",
+      "iconClass": "ri-bar-chart-grouped-line"
+    },
+    {
+      "id": 303,
+      "type": "data",
+      "platform": "BR Data",
+      "title": "西部季后赛排名预测",
+      "category": "排名数据",
+      "metrics": [
+        { "label": "湖人排名", "value": "#7" },
+        { "label": "勇士排名", "value": "#10" },
+        { "label": "季后赛概率", "value": "68%" },
+        { "label": "总冠军赔率", "value": "+1200" }
+      ],
+      "time": "每日更新",
+      "iconClass": "ri-pie-chart-line"
+    }
+  ]
+}

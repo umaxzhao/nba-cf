@@ -1,0 +1,493 @@
+import React, { useState, useEffect } from 'react';
+
+const App = () => {
+  const [sourcePlatform, setSourcePlatform] = useState('All');
+  const [selectedSources, setSelectedSources] = useState([1, 2]); 
+  const [midMode, setMidMode] = useState('chat'); // 'chat' or 'workflow'
+  const [activeSourceDetail, setActiveSourceDetail] = useState(null); 
+  const [messages, setMessages] = useState([
+    { role: 'assistant', content: '您好！我是 NBA Bot。我已经将图标库切换为 Remix Icon，您可以继续在 ESPN 模式下阅读详情。' }
+  ]);
+  const [inputValue, setInputValue] = useState('');
+  const [generating, setGenerating] = useState(false);
+
+  // 加载 Remix Icon CDN
+  useEffect(() => {
+    const link = document.createElement('link');
+    link.href = 'https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+    return () => {
+      document.head.removeChild(link);
+    };
+  }, []);
+
+  const platforms = ['All', 'X', 'Ins', 'BR Sports', 'ESPN'];
+
+  const sources = [
+    { 
+      id: 1, 
+      platform: 'ESPN', 
+      title: '湖人 vs 勇士：赛后深度统计与关键回合解析', 
+      time: '5分钟前', 
+      status: 'Live', 
+      type: 'data',
+      author: 'ESPN Stats & Info',
+      thumbColor: 'from-red-600 to-red-900',
+      iconClass: 'ri-bar-chart-fill',
+      content: '在刚刚结束的一场惊心动魄的比赛中，洛杉矶湖人队以微弱优势击败了金州勇士队。勒布朗·詹姆斯在第四节最后阶段表现神勇，不仅命中了关键的三分球，还在防守端封盖了史蒂芬·库里的上篮。统计数据显示，湖人队在禁区得分上以 56-42 领先。'
+    },
+    { 
+      id: 2, 
+      platform: 'X', 
+      title: '勒布朗·詹姆斯：40,000 分里程碑背后的传奇之路', 
+      time: '12分钟前', 
+      status: 'Hot', 
+      type: 'social',
+      author: '@KingJames',
+      thumbColor: 'from-slate-700 to-black',
+      iconClass: 'ri-twitter-x-fill',
+      content: '“40,000 points and counting...” 这不仅仅是一个数字，更是长达 21 个赛季巅峰状态的见证。全场观众起立鼓掌长达 3 分钟。社交媒体上，从贾巴尔到库里，无数球星发文致敬。'
+    },
+    { 
+      id: 3, 
+      platform: 'BR Sports', 
+      title: '交易截止日前瞻：西部强队寻求外线火炮', 
+      time: '1小时前', 
+      status: 'Parsed', 
+      type: 'file',
+      author: 'BR Analysis',
+      thumbColor: 'from-orange-500 to-red-700',
+      iconClass: 'ri-file-list-3-fill',
+      content: '根据内部人士透露，多支西部季后赛球队正在积极接洽底特律活塞队，试图引进其外线射手。消息称，湖人队愿意送出未来的选秀权以换取即战力。'
+    },
+    { 
+      id: 4, 
+      platform: 'Ins', 
+      title: '训练日记：库里的投篮机器式节奏', 
+      time: '30分钟前', 
+      status: 'Indexed', 
+      type: 'media',
+      author: '@StephenCurry30',
+      thumbColor: 'from-pink-500 via-purple-600 to-indigo-700',
+      iconClass: 'ri-instagram-fill',
+      content: '一段来自斯蒂芬·库里私人训练营的视频今日走红。视频中，库里在底角连续命中 105 个三分球，且投篮手感始终保持一致。'
+    },
+  ];
+
+  const studioTemplates = [
+    { id: 't1', title: '音频概览', icon: 'ri-mic-2-line', bgColor: 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20' },
+    { id: 't2', title: '演示文稿', icon: 'ri-presentation-line', bgColor: 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/20' },
+    { id: 't3', title: '视频概览', icon: 'ri-movie-2-line', bgColor: 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/20' },
+    { id: 't4', title: '思维导图', icon: 'ri-mind-map', bgColor: 'bg-indigo-500/10 hover:bg-indigo-500/20 border-indigo-500/20' },
+    { id: 't5', title: '报告生成', icon: 'ri-file-list-line', bgColor: 'bg-sky-500/10 hover:bg-sky-500/20 border-sky-500/20' },
+    { id: 't6', title: '闪卡', icon: 'ri-t-box-line', bgColor: 'bg-orange-500/10 hover:bg-orange-500/20 border-orange-500/20' },
+  ];
+
+  const workflowSteps = [
+    { id: 1, label: '数据抓取', desc: '同步实时 API', status: 'done', icon: 'ri-global-line' },
+    { id: 2, label: '多维度分析', desc: '处理热区图与对位', status: 'done', icon: <i className="ri-bar-chart-box-line"></i> },
+    { id: 3, label: '脚本生成', desc: '撰写新闻稿件', status: 'active', icon: 'ri-article-line' },
+    { id: 4, label: '素材匹配', desc: '裁剪关键视频流', status: 'pending', icon: 'ri-video-line' },
+  ];
+
+  const [outputs, setOutputs] = useState([
+    { id: 1, title: 'NBA 2024 季后赛趋势分析', sources: '4 个来源', time: '12 小时前' },
+  ]);
+
+  const filteredSources = sourcePlatform === 'All' ? sources : sources.filter(s => s.platform === sourcePlatform);
+
+  const toggleSourceSelection = (e, id) => {
+    e.stopPropagation(); 
+    setSelectedSources(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
+  };
+
+  const handleSendMessage = () => {
+    if (!inputValue.trim()) return;
+    setMessages([...messages, { role: 'user', content: inputValue }]);
+    setInputValue('');
+    setGenerating(true);
+    setTimeout(() => {
+      setMessages(prev => [...prev, { role: 'assistant', content: '分析已完成。我已根据来源资料整理出最新的战术报告。' }]);
+      setGenerating(false);
+    }, 1000);
+  };
+
+  const triggerGeneration = (template) => {
+    const newOutput = { id: Date.now(), title: `${template.title} - 生成中`, sources: `${selectedSources.length} 个来源`, time: '刚刚' };
+    setOutputs([newOutput, ...outputs]);
+  };
+
+  const BasketballIcon = ({ size = "1.5rem", className = "" }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="12" r="10" /><path d="M4.93 4.93c2.76 2.76 2.76 7.24 0 10M19.07 4.93c-2.76 2.76-2.76 7.24 0 10" /><line x1="2" y1="12" x2="22" y2="12" /><line x1="12" y1="2" x2="12" y2="22" />
+    </svg>
+  );
+
+  return (
+    <div className="flex h-screen bg-[#0E1012] text-[#E3E3E3] font-sans overflow-hidden relative">
+      
+      {/* Sidebar Navigation */}
+      <aside className="w-16 flex flex-col items-center py-6 border-r border-white/5 bg-[#1A1C1E] shrink-0 z-30">
+        <div className="mb-8 p-2 bg-indigo-600 rounded-xl shadow-lg shadow-indigo-500/20 cursor-pointer">
+          <BasketballIcon size="1.5rem" className="text-white" />
+        </div>
+        <nav className="flex flex-col gap-6">
+          <button className="p-2 text-indigo-400 bg-indigo-400/10 rounded-lg"><i className="ri-pulse-line text-xl"></i></button>
+          <button className="p-2 text-white/30 hover:text-white transition-colors"><i className="ri-cpu-line text-xl"></i></button>
+          <button className="p-2 text-white/30 hover:text-white transition-colors"><i className="ri-bar-chart-2-line text-xl"></i></button>
+          <button className="p-2 text-white/30 hover:text-white transition-colors"><i className="ri-history-line text-xl"></i></button>
+        </nav>
+        <div className="mt-auto">
+          <button className="p-2 text-white/30 hover:text-white transition-colors"><i className="ri-settings-3-line text-xl"></i></button>
+        </div>
+      </aside>
+
+      {/* Sidebar - Sources (Left) */}
+      <aside className="w-[340px] flex flex-col border-r border-white/5 bg-[#1A1C1E] shrink-0 z-20 shadow-xl">
+        <div className="p-4 flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold tracking-tight text-white/90">资源库</h2>
+            <button className="text-white/40 hover:text-white transition-colors"><i className="ri-stack-line text-lg"></i></button>
+          </div>
+          
+          <div className="relative group">
+            <div className="absolute inset-y-0 left-3 flex items-center text-white/20 group-focus-within:text-indigo-400 transition-colors">
+              <i className="ri-search-line"></i>
+            </div>
+            <input 
+              type="text" 
+              placeholder="搜索资讯或数据..." 
+              className="w-full bg-[#282A2D] border-none rounded-xl py-2.5 pl-10 pr-4 text-xs focus:ring-1 focus:ring-indigo-500/30"
+            />
+          </div>
+
+          <div className="flex gap-1 overflow-x-auto no-scrollbar">
+            {platforms.map(p => (
+              <button
+                key={p}
+                onClick={() => setSourcePlatform(p)}
+                className={`px-3 py-1.5 rounded-full text-[10px] font-bold whitespace-nowrap transition-all border ${
+                  sourcePlatform === p ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400' : 'bg-transparent border-transparent text-white/30 hover:text-white/60'
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 space-y-3 custom-scrollbar">
+          {filteredSources.map(source => (
+            <div 
+              key={source.id} 
+              onClick={() => setActiveSourceDetail(source)}
+              className={`flex gap-3 p-3 rounded-2xl border transition-all cursor-pointer group relative overflow-hidden ${
+                activeSourceDetail?.id === source.id ? 'bg-white/10 border-white/20' : 'border-transparent hover:bg-white/[0.02]'
+              }`}
+            >
+              <div className={`w-14 h-14 shrink-0 rounded-xl bg-gradient-to-br ${source.thumbColor} flex items-center justify-center text-white/80 shadow-inner`}>
+                <i className={`${source.iconClass} text-xl`}></i>
+              </div>
+
+              <div className="flex-1 min-w-0 flex flex-col justify-center">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[9px] font-bold text-indigo-400 uppercase tracking-wider">{source.platform}</span>
+                  <span className="text-[9px] text-white/20 font-mono">{source.time}</span>
+                </div>
+                <h3 className="text-xs font-semibold text-white/70 line-clamp-2 leading-snug group-hover:text-white transition-colors">
+                  {source.title}
+                </h3>
+              </div>
+
+              <div className="absolute top-2 right-2">
+                <div 
+                  onClick={(e) => toggleSourceSelection(e, source.id)}
+                  className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
+                    selectedSources.includes(source.id) ? 'bg-indigo-500 border-indigo-500' : 'border-white/10 opacity-0 group-hover:opacity-100'
+                  }`}
+                >
+                  {selectedSources.includes(source.id) && <i className="ri-check-line text-[10px] text-white"></i>}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="p-4 border-t border-white/5 bg-black/10">
+          <button className="w-full flex items-center justify-center gap-2 bg-[#282A2D] hover:bg-[#323438] py-2.5 rounded-xl text-xs font-bold transition-all active:scale-95">
+            <i className="ri-add-line"></i> 导入来源
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area Container */}
+      <div className="flex-1 flex flex-col relative min-w-0">
+        
+        {/* ESPN STYLE FLOATING DETAIL PANEL */}
+        {activeSourceDetail && (
+          <>
+            <div 
+              className="absolute inset-0 bg-black/60 backdrop-blur-md z-30 animate-fade-in"
+              onClick={() => setActiveSourceDetail(null)}
+            />
+            
+            <div className="absolute top-4 bottom-4 left-4 w-[520px] bg-[#121212] rounded-[32px] shadow-[0_30px_100px_rgba(0,0,0,0.8)] border border-white/5 z-40 flex flex-col overflow-hidden animate-slide-in-left">
+              
+              {/* ESPN Style Header */}
+              <div className="h-16 flex items-center px-6 shrink-0 bg-[#1A1A1A]/80 backdrop-blur-md sticky top-0 z-10">
+                <button 
+                  onClick={() => setActiveSourceDetail(null)} 
+                  className="p-2 -ml-2 rounded-full hover:bg-white/5 text-white/40 hover:text-white transition-all flex items-center gap-2 group"
+                >
+                  <i className="ri-arrow-left-s-line text-2xl group-hover:-translate-x-1 transition-transform"></i>
+                  <span className="text-sm font-medium">返回</span>
+                </button>
+                <div className="flex-1"></div>
+                <div className="flex gap-2">
+                  <button className="p-2.5 rounded-full text-white/30 hover:text-white hover:bg-white/5 transition-all"><i className="ri-bookmark-line text-lg"></i></button>
+                  <button className="p-2.5 rounded-full text-white/30 hover:text-white hover:bg-white/5 transition-all"><i className="ri-share-forward-line text-lg"></i></button>
+                </div>
+              </div>
+
+              {/* ESPN Style Article Body */}
+              <div className="flex-1 overflow-y-auto custom-scrollbar">
+                
+                {/* Hero Section */}
+                <div className={`w-full h-56 bg-gradient-to-br ${activeSourceDetail.thumbColor} relative flex items-center justify-center overflow-hidden`}>
+                   <div className="absolute inset-0 bg-black/20 backdrop-blur-[20px]"></div>
+                   <div className="relative transform scale-[2] text-white/10 opacity-30">
+                     <i className={activeSourceDetail.iconClass}></i>
+                   </div>
+                   <div className="relative p-8 text-center flex flex-col items-center">
+                      <div className="w-16 h-16 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/10 flex items-center justify-center text-white mb-4 shadow-2xl">
+                        <i className={`${activeSourceDetail.iconClass} text-3xl`}></i>
+                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-[4px] text-white/40">{activeSourceDetail.platform} EXCLUSIVE</span>
+                   </div>
+                </div>
+
+                <div className="px-8 py-10">
+                  {/* Headline */}
+                  <h1 className="text-2xl font-black text-white leading-tight mb-6 tracking-tight">
+                    {activeSourceDetail.title}
+                  </h1>
+
+                  {/* Byline / Source Info */}
+                  <div className="flex items-center gap-3 mb-10 pb-6 border-b border-white/5">
+                    <div className={`w-10 h-10 rounded-full bg-gradient-to-tr ${activeSourceDetail.thumbColor} shrink-0 border border-white/10 flex items-center justify-center text-white/90`}>
+                      <BasketballIcon size="1.2rem" />
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="text-sm font-bold text-white/90">{activeSourceDetail.author}</span>
+                      <span className="text-[11px] text-white/30 uppercase tracking-widest">{activeSourceDetail.time} 发布</span>
+                    </div>
+                  </div>
+
+                  {/* Article Body */}
+                  <div className="article-body">
+                    <p className="text-[15px] leading-[1.8] text-white/70 font-normal mb-6 text-justify tracking-wide">
+                      {activeSourceDetail.content}
+                    </p>
+                    <p className="text-[15px] leading-[1.8] text-white/70 font-normal mb-6 text-justify tracking-wide">
+                      在当前的 NBA 格局下，每一场强强对话都可能影响季后赛的最终对阵。根据 NBA Bot 的深度解析引擎，目前湖人队的进攻效率在近五场比赛中提升了 8.2%。
+                    </p>
+                  </div>
+
+                  {/* Related Chips */}
+                  <div className="mt-12 pt-8 border-t border-white/5">
+                    <h4 className="text-[10px] font-black text-white/20 uppercase tracking-[2px] mb-4">相关主题</h4>
+                    <div className="flex flex-wrap gap-2">
+                      <button className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold text-white/40 hover:text-white transition-all">#LakersWin</button>
+                      <button className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold text-white/40 hover:text-white transition-all">#NBAStats</button>
+                      <button className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold text-white/40 hover:text-white transition-all">#TradeTalk</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ESPN Bottom Action Bar */}
+              <div className="p-6 bg-[#1A1A1A] border-t border-white/5">
+                 <button 
+                  onClick={(e) => {
+                    toggleSourceSelection(e, activeSourceDetail.id);
+                    setActiveSourceDetail(null);
+                  }}
+                  className={`w-full py-4 rounded-2xl text-[13px] font-black transition-all ${
+                    selectedSources.includes(activeSourceDetail.id)
+                    ? 'bg-white/5 text-white/30 border border-white/5 cursor-not-allowed'
+                    : 'bg-indigo-600 text-white shadow-[0_8px_30px_rgba(79,70,229,0.4)] hover:bg-indigo-500 active:scale-95'
+                  }`}
+                >
+                  {selectedSources.includes(activeSourceDetail.id) ? '已成功关联至对话' : '关联该资料并开始创作'}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Normal Content (Middle) */}
+        <div className="flex-1 flex flex-col bg-[#0E1012]">
+          <header className="h-14 flex items-center justify-between px-6 border-b border-white/5 shrink-0 z-10">
+            <div className="text-xs text-white/20 flex items-center gap-2 w-1/4">
+              <span>NBA Bot</span> / <span className="text-white/50">控制台</span>
+            </div>
+            <div className="flex bg-[#1A1C1E] p-1 rounded-full border border-white/5">
+              <button onClick={() => setMidMode('chat')} className={`px-5 py-1.5 rounded-full text-[11px] font-bold transition-all ${midMode === 'chat' ? 'bg-[#3D3F42] text-white shadow-md' : 'text-white/30 hover:text-white/50'}`}>智能对话</button>
+              <button onClick={() => setMidMode('workflow')} className={`px-5 py-1.5 rounded-full text-[11px] font-bold transition-all ${midMode === 'workflow' ? 'bg-[#3D3F42] text-white shadow-md' : 'text-white/30 hover:text-white/50'}`}>任务流</button>
+            </div>
+            <div className="flex items-center gap-4 w-1/4 justify-end">
+              <button className="text-white/30 hover:text-white transition-colors"><i className="ri-settings-line text-lg"></i></button>
+              <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-[10px] font-black border border-white/10 shadow-lg shadow-indigo-500/20">JD</div>
+            </div>
+          </header>
+
+          <div className="flex-1 overflow-y-auto custom-scrollbar bg-[radial-gradient(circle_at_50%_0%,rgba(79,70,229,0.03)_0%,transparent_50%)]">
+            {midMode === 'chat' ? (
+              <div className="max-w-3xl mx-auto px-6 py-12">
+                <div className="mb-14">
+                  <div className="w-12 h-12 bg-indigo-500/10 rounded-2xl flex items-center justify-center mb-5 border border-indigo-500/20 shadow-inner">
+                    <BasketballIcon size="1.5rem" className="text-indigo-400" />
+                  </div>
+                  <h2 className="text-3xl font-black mb-4 text-white/90 tracking-tight">NBA Bot 内容中心</h2>
+                  <p className="text-sm text-white/40 leading-relaxed max-w-2xl font-light">
+                    请针对左侧聚合的赛后数据与媒体动态提问，或者在右侧 Studio 触发全自动内容生成工作流。
+                  </p>
+                </div>
+                <div className="space-y-10">
+                  {messages.map((msg, idx) => (
+                    <div key={idx} className={`flex gap-5 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
+                      <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border border-white/5 ${msg.role === 'user' ? 'bg-[#282A2D] text-indigo-400' : 'bg-indigo-500/20 text-indigo-400'}`}>
+                        {msg.role === 'user' ? <span className="text-[10px] font-black tracking-tighter">USER</span> : <BasketballIcon size="1rem" />}
+                      </div>
+                      <div className="flex flex-col gap-3 max-w-[85%]">
+                        <div className={`text-sm leading-relaxed font-light ${msg.role === 'user' ? 'text-right text-white/90' : 'text-white/70'}`}>
+                          {msg.content}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="max-w-3xl mx-auto px-6 py-12">
+                <div className="flex items-center justify-between mb-12">
+                   <h2 className="text-2xl font-black text-white/90 flex items-center gap-3">
+                     <i className="ri-node-tree text-indigo-400"></i> 工厂自动化流水线
+                   </h2>
+                   <button className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black shadow-lg shadow-indigo-500/20 hover:bg-indigo-500 transition-all">
+                     <i className="ri-play-fill"></i> 启动工厂
+                   </button>
+                </div>
+                <div className="space-y-4">
+                  {workflowSteps.map((step) => (
+                    <div key={step.id} className="flex gap-6 p-6 rounded-3xl border border-white/5 bg-white/[0.01] hover:bg-white/[0.03] transition-all group">
+                      <div className={`w-11 h-11 rounded-2xl flex items-center justify-center border transition-all ${step.status === 'done' ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-400' : step.status === 'active' ? 'bg-amber-500/10 border-amber-500/30 text-amber-500 animate-pulse' : 'bg-white/5 border-white/10 text-white/20'}`}>
+                        {typeof step.icon === 'string' ? <i className={`${step.icon} text-xl`}></i> : step.icon}
+                      </div>
+                      <div className="flex-1">
+                        <h4 className={`text-sm font-black mb-1 ${step.status === 'pending' ? 'text-white/20' : 'text-white/90'}`}>{step.label}</h4>
+                        <p className={`text-xs font-light ${step.status === 'pending' ? 'text-white/10' : 'text-white/40'}`}>{step.desc}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="p-8 bg-gradient-to-t from-[#0E1012] via-[#0E1012] to-transparent shrink-0">
+            <div className="max-w-3xl mx-auto">
+              <div className="relative group">
+                <div className="absolute left-5 top-1/2 -translate-y-1/2 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold text-white/30 backdrop-blur-sm">
+                  <i className="ri-stack-line text-[10px]"></i> {selectedSources.length} 来源
+                </div>
+                <input 
+                  type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+                  placeholder="在此提问或输入指令..."
+                  className="w-full bg-[#1A1C1E] border border-white/10 rounded-3xl py-5 pl-28 pr-16 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-sm placeholder-white/10 shadow-2xl transition-all"
+                />
+                <button onClick={handleSendMessage} className="absolute right-4 top-1/2 -translate-y-1/2 p-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-2xl transition-all shadow-lg">
+                  <i className="ri-send-plane-2-line text-white text-lg"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Studio - Generatable (Right) */}
+      <aside className="w-[320px] flex flex-col border-l border-white/5 bg-[#1A1C1E] shrink-0 z-20">
+        <div className="p-5 border-b border-white/5 flex items-center justify-between">
+          <h2 className="text-sm font-bold tracking-tight text-white/90">Studio</h2>
+          <button className="text-white/30 hover:text-white transition-colors"><i className="ri-activity-line text-lg"></i></button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-5 space-y-10 custom-scrollbar">
+          <div>
+            <h3 className="text-[10px] text-white/20 uppercase tracking-[2px] font-black mb-5">快捷生成</h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              {studioTemplates.map(t => (
+                <button key={t.id} onClick={() => triggerGeneration(t)} className={`flex items-center gap-2.5 p-3.5 rounded-2xl border ${t.bgColor} transition-all group active:scale-[0.97]`}>
+                  <div className="text-white/50 group-hover:text-white shrink-0 transition-colors">
+                    <i className={`${t.icon} text-lg`}></i>
+                  </div>
+                  <span className="text-[11px] font-bold text-white/60 group-hover:text-white truncate flex-1 leading-none">{t.title}</span>
+                  <i className="ri-arrow-right-s-line text-white/10 shrink-0 group-hover:translate-x-0.5 transition-transform text-xs"></i>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h3 className="text-[10px] text-white/20 uppercase tracking-[2px] font-black mb-5">产出流水线</h3>
+            <div className="space-y-3">
+              {outputs.map(o => (
+                <div key={o.id} className="p-4 rounded-3xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-all cursor-pointer group">
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="p-1.5 rounded-xl bg-indigo-500/10 text-indigo-400 group-hover:scale-110 transition-all"><i className="ri-book-marked-line text-lg"></i></div>
+                    <button className="text-white/20 hover:text-white transition-colors"><i className="ri-more-2-fill"></i></button>
+                  </div>
+                  <h4 className="text-xs font-black text-white/80 group-hover:text-white mb-2 leading-tight">{o.title}</h4>
+                  <div className="flex items-center gap-4 text-[10px] text-white/30 font-mono tracking-tighter uppercase">
+                    <span className="flex items-center gap-1.5"><i className="ri-stack-line text-[10px]"></i> {o.sources}</span>
+                    <span>{o.time}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="p-6">
+          <button className="w-full flex items-center justify-center gap-2 bg-white text-black py-4 rounded-2xl text-xs font-black hover:bg-slate-100 transition-all shadow-xl active:scale-95 uppercase tracking-widest">
+            <i className="ri-add-line text-lg"></i> 创建新任务
+          </button>
+        </div>
+      </aside>
+
+      <style>{`
+        body { background-color: #0E1012; margin: 0; }
+        .custom-scrollbar::-webkit-scrollbar { width: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.05); border-radius: 10px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .article-body p { margin-bottom: 1.5rem; }
+        
+        @keyframes slide-in-left {
+          from { transform: translateX(-40px); opacity: 0; }
+          to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes fade-in {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .animate-slide-in-left {
+          animation: slide-in-left 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .animate-fade-in {
+          animation: fade-in 0.3s ease-out forwards;
+        }
+      `}</style>
+    </div>
+  );
+};
+
+export default App;
