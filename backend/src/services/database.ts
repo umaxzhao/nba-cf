@@ -98,21 +98,25 @@ export async function getImages(limit = 20, offset = 0): Promise<ImageSource[]> 
 
 // 获取视频列表
 export async function getVideos(limit = 20, offset = 0): Promise<VideoSource[]> {
-  // 先获取集锦视频
-  const highlights = await prisma.dataHighlight.findMany({
-    orderBy: { created_at: 'desc' },
+  // 从 newsfeed 中获取有视频的内容
+  const articles = await prisma.newsfeed.findMany({
+    where: {
+      status: 'published',
+      videoUrl: { not: null },
+    },
+    orderBy: { time: 'desc' },
     take: limit,
     skip: offset,
   });
 
-  return highlights.map((video, index) => ({
+  return articles.map((article, index) => ({
     id: index + 1,
     type: 'video' as const,
-    platform: video.source || 'NBA',
-    title: video.title || 'NBA集锦',
-    thumbnailUrl: video.thumbnail_url || '',
-    duration: formatDuration(video.duration || 0),
-    time: formatTime(video.created_at),
+    platform: article.source || 'NBA',
+    title: article.caption || 'NBA视频',
+    thumbnailUrl: article.imageUrl || '',
+    duration: '0:00',
+    time: formatTime(article.time),
   }));
 }
 
