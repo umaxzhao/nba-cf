@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import chatRouter from './routes/chat';
 import sourcesRouter from './routes/sources';
 import generateRouter from './routes/generate';
+import { prisma } from './services/database';
 
 dotenv.config();
 
@@ -25,6 +26,23 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'NBA Bot Backend is running' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`NBA Bot Backend running on http://localhost:${PORT}`);
+});
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+  await prisma.$disconnect();
+  server.close(() => {
+    console.log('Server closed');
+    process.exit(0);
+  });
+});
+
+process.on('SIGTERM', async () => {
+  await prisma.$disconnect();
+  server.close(() => {
+    console.log('Server closed');
+    process.exit(0);
+  });
 });

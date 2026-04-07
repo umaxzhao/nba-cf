@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 新闻/文章内容
+model Newsfeed {
+  id               String    @id
+  type             String
+  time             DateTime  @db.Timestamptz(6)
+  account_name     String?
+  caption          String?
+  content          String?
+  imageUrl         String?   @map("image_url")
+  videoUrl         String?   @map("video_url")
+  source           String?   @db.VarChar(50)
+  source_url       String?   @unique
+  likes            String?   @default("0")
+  comments         Int?      @default(0)
+  views            Int?      @default(0)
+  article_type     String?   @default("ARTICLE") @db.VarChar(20)
+  status           String?   @default("published") @db.VarChar(20)
+  author_text      String?   @map("author") @db.VarChar(255)
+
+  @@index([time(sort: Desc)])
+  @@map("newsfeed")
+}
+
+// 视频内容
+model Video {
+  id           Int       @id @default(autoincrement())
+  title        String    @db.VarChar(500)
+  description  String?
+  videoUrl     String?   @map("video_url") @db.VarChar(500)
+  thumbnailUrl String?   @map("thumbnail_url") @db.VarChar(500)
+  duration     Int?
+  category     String?   @db.VarChar(50)
+  tags         Json?
+  views        Int       @default(0)
+  likes        Int       @default(0)
+  status       String    @default("draft") @db.VarChar(20)
+  publishTime  DateTime? @map("publish_time")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@map("videos")
+}
+
+// 比赛集锦
+model DataHighlight {
+  id            Int       @id @default(autoincrement())
+  game_id       String    @db.VarChar(20)
+  title         String?   @db.VarChar(500)
+  description   String?
+  video_url     String?   @db.VarChar(1000)
+  thumbnail_url String?   @db.VarChar(1000)
+  duration      Int?      @default(0)
+  source        String?   @default("ESPN") @db.VarChar(50)
+  created_at    DateTime? @default(now()) @db.Timestamp(6)
+
+  @@unique([game_id, title])
+  @@index([created_at(sort: Desc)])
+  @@map("data_highlights")
+}
+
+// 比赛数据
+model DataGame {
+  game_id              String    @id @db.VarChar(20)
+  game_date            String?   @db.VarChar(20)
+  game_status_id       Int?
+  game_status_text     String?   @db.VarChar(50)
+  home_team_id         Int?
+  visitor_team_id      Int?
+  home_score           Int?
+  visitor_score        Int?
+  season               String?   @db.VarChar(20)
+  home_team_tricode    String?   @db.VarChar(10)
+  visitor_team_tricode String?   @db.VarChar(10)
+
+  @@index([game_date])
+  @@map("data_games")
+}
+
+// 球员数据
+model DataPlayer {
+  id           Int      @id @default(autoincrement())
+  full_name    String?  @db.VarChar(100)
+  first_name   String?  @db.VarChar(50)
+  last_name    String?  @db.VarChar(50)
+  is_active    Boolean?
+  team_id      Int?
+  jersey_num   String?  @db.VarChar(10)
+  position     String?  @db.VarChar(20)
+  head_url     String?
+  full_name_cn String?
+
+  @@map("data_players")
+}
+
+// 球队数据
+model DataTeam {
+  id              Int       @id @default(autoincrement())
+  full_name       String?   @db.VarChar(100)
+  abbreviation    String?   @db.VarChar(10)
+  nickname        String?   @db.VarChar(50)
+  city            String?   @db.VarChar(50)
+  conference      String?   @db.VarChar(20)
+  logo_url        String?
+  color           String?   @db.VarChar(20)
+  full_name_cn    String?
+  nickname_cn     String?
+  logo_light      String?
+  logo_dark       String?
+  star_player     String?
+  star_player_id  Int?
+  star_player_img String?
+
+  @@map("data_teams")
+}
+
+// 球员统计
+model DataPlayerStat {
+  player_id   BigInt
+  season      String    @db.VarChar(20)
+  per_mode    String    @db.VarChar(20)
+  player_name String?   @db.VarChar(100)
+  team_id     BigInt?
+  team_abbr   String?   @db.VarChar(20)
+  gp          Int?
+  gs          Int?
+  min         Float?
+  pts         Float?
+  reb         Float?
+  ast         Float?
+  stl         Float?
+  blk         Float?
+  fg_pct      Float?
+  fg3_pct     Float?
+  ft_pct      Float?
+
+  @@id([player_id, season, per_mode])
+  @@map("data_player_stats")
+}

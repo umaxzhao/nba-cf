@@ -1,58 +1,81 @@
 import express, { Request, Response } from 'express';
-import sourcesData from '../../../data/sources.json';
+import { getArticles, getImages, getVideos, getData } from '../services/database';
 
 const router = express.Router();
 
 // Get all sources (new format)
-router.get('/', (req: Request, res: Response) => {
-  res.json(sourcesData);
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const [articles, images, videos, data] = await Promise.all([
+      getArticles(20),
+      getImages(20),
+      getVideos(20),
+      getData(20),
+    ]);
+
+    res.json({ articles, images, videos, data });
+  } catch (error) {
+    console.error('Error fetching sources:', error);
+    res.status(500).json({ error: 'Failed to fetch sources' });
+  }
 });
 
 // Get articles
-router.get('/articles', (req: Request, res: Response) => {
-  res.json((sourcesData as any).articles || []);
+router.get('/articles', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 20;
+    const offset = parseInt(req.query.offset as string) || 0;
+    const articles = await getArticles(limit, offset);
+    res.json(articles);
+  } catch (error) {
+    console.error('Error fetching articles:', error);
+    res.status(500).json({ error: 'Failed to fetch articles' });
+  }
 });
 
 // Get images
-router.get('/images', (req: Request, res: Response) => {
-  res.json((sourcesData as any).images || []);
+router.get('/images', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 20;
+    const offset = parseInt(req.query.offset as string) || 0;
+    const images = await getImages(limit, offset);
+    res.json(images);
+  } catch (error) {
+    console.error('Error fetching images:', error);
+    res.status(500).json({ error: 'Failed to fetch images' });
+  }
 });
 
 // Get videos
-router.get('/videos', (req: Request, res: Response) => {
-  res.json((sourcesData as any).videos || []);
+router.get('/videos', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 20;
+    const offset = parseInt(req.query.offset as string) || 0;
+    const videos = await getVideos(limit, offset);
+    res.json(videos);
+  } catch (error) {
+    console.error('Error fetching videos:', error);
+    res.status(500).json({ error: 'Failed to fetch videos' });
+  }
 });
 
-// Get source by id
+// Get data
+router.get('/data', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 20;
+    const offset = parseInt(req.query.offset as string) || 0;
+    const data = await getData(limit, offset);
+    res.json(data);
+  } catch (error) {
+    console.error('Error fetching data:', error);
+    res.status(500).json({ error: 'Failed to fetch data' });
+  }
+});
+
+// Get source by id - placeholder for now
 router.get('/:type/:id', (req: Request, res: Response) => {
   const { type, id } = req.params;
-  const sourceId = parseInt(id);
-
-  let sourceList: any[] = [];
-  switch (type) {
-    case 'articles':
-    case 'article':
-      sourceList = (sourcesData as any).articles || [];
-      break;
-    case 'images':
-    case 'image':
-      sourceList = (sourcesData as any).images || [];
-      break;
-    case 'videos':
-    case 'video':
-      sourceList = (sourcesData as any).videos || [];
-      break;
-    default:
-      return res.status(400).json({ error: 'Invalid source type' });
-  }
-
-  const source = sourceList.find(s => s.id === sourceId);
-
-  if (!source) {
-    return res.status(404).json({ error: 'Source not found' });
-  }
-
-  res.json(source);
+  res.json({ message: `Source ${type}/${id} - coming soon` });
 });
 
 export default router;
