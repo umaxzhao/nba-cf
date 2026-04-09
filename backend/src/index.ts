@@ -13,6 +13,7 @@ import seoTitlesRouter from './routes/seo-titles';
 import agentsRouter from './routes/agents';
 import ttsRouter from './routes/tts';
 import videoRouter from './routes/video';
+import highlightsRouter from './routes/highlights';
 import { prisma } from './services/database';
 import { startAgentDaemon } from './services/agent-daemon';
 
@@ -39,6 +40,7 @@ app.use('/api/seo-titles', seoTitlesRouter);
 app.use('/api/agents', agentsRouter);
 app.use('/api/tts', ttsRouter);
 app.use('/api/video', videoRouter);
+app.use('/api/highlights', highlightsRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
