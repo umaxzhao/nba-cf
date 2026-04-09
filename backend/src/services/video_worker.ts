@@ -81,35 +81,87 @@ drawtext=text='${escapedContent}':fontsize=28:fontcolor='#AAAAAA':x=(w-text_w)/2
 }
 
 /**
- * Concatenate multiple video clips into one.
- * Uses FFmpeg concat demuxer.
+ * Concatenate multiple video clips with crossfade transitions.
+ * Uses FFmpeg xfade filter for smooth transitions between clips.
  */
 export async function concatVideos(
   clips: { filePath: string }[],
-  preset: string = 'douyin'
+  preset: string = 'douyin',
+  transitionType: string = 'fade',
+  transitionDuration: number = 0.5
 ): Promise<VideoResult> {
+  if (clips.length === 0) throw new Error('No clips provided');
+  if (clips.length === 1) {
+    // Single clip - just copy
+    const config = VIDEO_PRESETS[preset] || VIDEO_PRESETS.douyin;
+    const outputId = randomUUID();
+    const outputPath = join(OUTPUT_DIR, `${outputId}.${config.format}`);
+    const command = `ffmpeg -y -i "${clips[0].filePath}" \
+      -c:v ${config.codec} -preset fast -crf 23 -pix_fmt yuv420p "${outputPath}"`;
+    await execAsync(command, { timeout: 60000 });
+    const stats = await getFileStats(outputPath);
+    return {
+      videoUrl: `/storage/video/${outputId}.${config.format}`,
+      duration: await getVideoDuration(outputPath),
+      fileSize: stats.size,
+      format: config.format,
+    };
+  }
+
   const config = VIDEO_PRESETS[preset] || VIDEO_PRESETS.douyin;
   const outputId = randomUUID();
   const outputPath = join(OUTPUT_DIR, `${outputId}.${config.format}`);
-  const listFile = join(OUTPUT_DIR, `${outputId}_list.txt`);
 
-  // Create concat list file
-  const listContent = clips.map(c => `file '${c.filePath}'`).join('\n');
-  writeFileSync(listFile, listContent);
+  // Get durations of all clips
+  const durations = await Promise.all(clips.map(c => getVideoDuration(c.filePath)));
 
-  const command = `ffmpeg -y -f concat -safe 0 -i "${listFile}" \
-    -c:v ${config.codec} -preset fast -crf 23 -pix_fmt yuv420p "${outputPath}"`;
+  // Build xfade filter chain
+  // For N clips: [0][1]xfade=..., then result[2]xfade=..., etc.
+  const transition = transitionType === 'wipeleft' ? 'wipeleft'
+    : transitionType === 'wiperight' ? 'wiperight'
+    : transitionType === 'slidedown' ? 'slideup'
+    : transitionType === 'slideup' ? 'slidedown'
+    : 'fade';
+
+  let filterComplex = '';
+  let currentInput = '[0:v]';
+
+  for (let i = 0; i < clips.length - 1; i++) {
+    const offset = durations.slice(0, i + 1).reduce((sum, d) => sum + d, 0) - (i + 1) * transitionDuration;
+    const nextInput = `[${i + 1}:v]`;
+    const outputLabel = i < clips.length - 2 ? `[v${i}]` : '';
+
+    if (i === 0) {
+      filterComplex += `${currentInput}${nextInput}xfade=transition=${transition}:duration=${transitionDuration}:offset=${offset}${outputLabel}`;
+    } else {
+      filterComplex += `[v${i - 1}]${nextInput}xfade=transition=${transition}:duration=${transitionDuration}:offset=${offset}${outputLabel}`;
+    }
+
+    if (i < clips.length - 2) {
+      filterComplex += ';';
+    }
+  }
+
+  // Also concat audio streams
+  const audioFilter = clips.map((_, i) => `[${i}:a]`).join('');
+  const audioOutput = `[outa]`;
+
+  // Build input arguments
+  const inputs = clips.map(c => `-i "${c.filePath}"`).join(' ');
+
+  const command = `ffmpeg -y ${inputs} \
+    -filter_complex "${filterComplex};${audioFilter}concat=n=${clips.length}:v=0:a=1${audioOutput}" \
+    -map "[v${clips.length - 2}]" -map "[outa]" \
+    -c:v ${config.codec} -preset fast -crf 23 -pix_fmt yuv420p -c:a aac \
+    "${outputPath}"`;
 
   await execAsync(command, { timeout: 120000 });
-
-  // Clean up list file
-  try { unlinkSync(listFile); } catch {}
 
   const stats = await getFileStats(outputPath);
 
   return {
     videoUrl: `/storage/video/${outputId}.${config.format}`,
-    duration: 0, // FFprobe needed for accurate duration
+    duration: await getVideoDuration(outputPath),
     fileSize: stats.size,
     format: config.format,
   };
@@ -181,4 +233,102 @@ async function getFileStats(filePath: string): Promise<{ size: number }> {
   } catch {
     return { size: 0 };
   }
+}
+
+/**
+ * Add score bug overlay to video (like TV broadcast score display).
+ */
+export async function addScoreOverlay(
+  inputPath: string,
+  homeTeam: string,
+  homeScore: number,
+  visitorTeam: string,
+  visitorScore: number,
+  quarter: string = 'Q4',
+  timeLeft: string = '2:30'
+): Promise<string> {
+  const outputId = randomUUID();
+  const outputPath = join(OUTPUT_DIR, `${outputId}_score.mp4`);
+
+  // Score bug: positioned top-center, compact display
+  const filterParts = [
+    // Background bar
+    `drawbox=x=(w-300)/2:y=10:w=300:h=40:color=black@0.8:t=fill`,
+    // Home team
+    `drawtext=text='${homeTeam}':fontsize=16:fontcolor=white:x=(w-300)/2+10:y=18:fontfile=/System/Library/Fonts/PingFang.ttc`,
+    // Home score
+    `drawtext=text='${homeScore}':fontsize=20:fontcolor=#FFD700:x=(w-300)/2+100:y=15:bold=1`,
+    // Dash
+    `drawtext=text='-':fontsize=16:fontcolor=white:x=(w-300)/2+130:y=18`,
+    // Visitor score
+    `drawtext=text='${visitorScore}':fontsize=20:fontcolor=#FFD700:x=(w-300)/2+145:y=15:bold=1`,
+    // Visitor team
+    `drawtext=text='${visitorTeam}':fontsize=16:fontcolor=white:x=(w-300)/2+180:y=18:fontfile=/System/Library/Fonts/PingFang.ttc`,
+    // Quarter/time
+    `drawtext=text='${quarter} ${timeLeft}':fontsize=12:fontcolor=#AAAAAA:x=(w-60):y=18`,
+  ];
+
+  const command = `ffmpeg -y -i "${inputPath}" \
+    -vf "${filterParts.join(',')}" \
+    -c:a copy "${outputPath}"`;
+
+  await execAsync(command, { timeout: 120000 });
+
+  return outputPath;
+}
+
+/**
+ * Add brand watermark to video (bottom-right corner).
+ */
+export async function addWatermark(
+  inputPath: string,
+  text: string = 'NBA Content Factory',
+  opacity: number = 0.4,
+  fontSize: number = 14
+): Promise<string> {
+  const outputId = randomUUID();
+  const outputPath = join(OUTPUT_DIR, `${outputId}_wm.mp4`);
+
+  const command = `ffmpeg -y -i "${inputPath}" \
+    -vf "drawtext=text='${text}':fontsize=${fontSize}:fontcolor=white@${opacity}:x=w-tw-20:y=h-th-20:alpha='if(lt(t,1),t*${opacity},${opacity})'" \
+    -c:a copy "${outputPath}"`;
+
+  await execAsync(command, { timeout: 120000 });
+
+  return outputPath;
+}
+
+/**
+ * Add BGM (background music) to video with volume control and fade in/out.
+ */
+export async function addBackgroundMusic(
+  videoPath: string,
+  musicPath: string,
+  musicVolume: number = 0.15,
+  fadeDuration: number = 2
+): Promise<string> {
+  const outputId = randomUUID();
+  const outputPath = join(OUTPUT_DIR, `${outputId}_bgm.mp4`);
+
+  const videoDuration = await getVideoDuration(videoPath);
+
+  const command = `ffmpeg -y -i "${videoPath}" -i "${musicPath}" \
+    -filter_complex "[1:a]atrim=0:${videoDuration},afade=t=in:st=0:d=${fadeDuration},afade=t=out:st=${videoDuration - fadeDuration}:d=${fadeDuration},volume=${musicVolume}[bgm];[0:a][bgm]amix=inputs=2:duration=first" \
+    -c:v copy -map 0:v -map "[amix]" \
+    "${outputPath}"`;
+
+  // Fallback: if video has no audio, just add music
+  const fallbackCommand = `ffmpeg -y -i "${videoPath}" -i "${musicPath}" \
+    -filter_complex "[1:a]atrim=0:${videoDuration},afade=t=in:st=0:d=${fadeDuration},afade=t=out:st=${videoDuration - fadeDuration}:d=${fadeDuration},volume=${musicVolume}" \
+    -c:v copy -map 0:v -map 1:a -t ${videoDuration} \
+    "${outputPath}"`;
+
+  try {
+    await execAsync(command, { timeout: 120000 });
+  } catch {
+    // Fallback for videos without audio track
+    await execAsync(fallbackCommand, { timeout: 120000 });
+  }
+
+  return outputPath;
 }
