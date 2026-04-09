@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { Output } from '../../types';
+import React, { useState, DragEvent } from 'react';
+import { Output, GenerativeCard } from '../../types';
 
 interface StudioPanelProps {
   selectedSourceCount: number;
   onGenerate: (type: 'article' | 'poster' | 'video' | 'podcast', config: GenerateConfig) => void;
   outputs: Output[];
   generating: boolean;
+  onDropCard?: (card: GenerativeCard) => void;
 }
 
 interface GenerateConfig {
@@ -186,9 +187,34 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   selectedSourceCount,
   onGenerate,
   outputs,
-  generating
+  generating,
+  onDropCard
 }) => {
   const [modalType, setModalType] = useState<'article' | 'poster' | 'video' | 'podcast' | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  const handleDragOver = (e: DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = () => {
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(false);
+
+    const data = e.dataTransfer.getData('application/x-generative-card');
+    if (data && onDropCard) {
+      try {
+        const card = JSON.parse(data) as GenerativeCard;
+        onDropCard(card);
+      } catch { /* ignore invalid data */ }
+    }
+  };
 
   const generators = [
     { id: 'article' as const, title: '文章', icon: 'ri-article-line', color: '#6680FF', bgColor: 'bg-[#6680FF]/10' },
@@ -247,11 +273,25 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
             <div className="h-px bg-[#1A1A1A]"></div>
           </div>
 
-          {/* Outputs */}
-          <div className="text-[10px] text-[#666666] font-medium px-1">
-            产出 ({outputs.length})
-          </div>
-          <div className="space-y-1.5">
+          {/* Outputs - Drop Zone */}
+          <div
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            className={`rounded-xl transition-all p-2 ${
+              isDragOver ? 'bg-[#6680FF]/10 border border-[#6680FF]/30 border-dashed' : ''
+            }`}
+          >
+            {isDragOver && (
+              <div className="text-center py-3 text-[11px] text-[#6680FF]">
+                <i className="ri-download-line text-lg mb-1 block"></i>
+                拖放卡片到此处
+              </div>
+            )}
+            <div className="text-[10px] text-[#666666] font-medium px-1">
+              产出 ({outputs.length})
+            </div>
+            <div className="space-y-1.5">
             {outputs.length === 0 ? (
               <div className="text-center py-6 text-[#666666] text-[11px]">
                 暂无产出
@@ -272,6 +312,7 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
                 </div>
               ))
             )}
+          </div>
           </div>
         </div>
 

@@ -5,7 +5,9 @@ import ChatPanel from './components/ChatPanel';
 import WorkflowCanvas from './components/WorkflowCanvas';
 import StudioPanel from './components/StudioPanel';
 import AutopilotPanel from './components/AutopilotPanel';
-import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask } from './types';
+import AgentVault from './components/AgentVault';
+import TaskPanel from './components/TaskPanel';
+import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask, Topic } from './types';
 import { generateArticle, generatePoster } from './services/api';
 import './styles.css';
 
@@ -51,6 +53,11 @@ const App: React.FC = () => {
   const [generating, setGenerating] = useState(false);
   const [highlightedSourceId, setHighlightedSourceId] = useState<string | null>(null);
 
+  // Autopilot States
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [autopilotLoading, setAutopilotLoading] = useState(false);
+  const [autopilotProcessing, setAutopilotProcessing] = useState(false);
+
   useEffect(() => {
     fetch('/api/sources')
       .then(res => res.json())
@@ -64,6 +71,7 @@ const App: React.FC = () => {
       })
       .catch(err => console.error('Failed to load sources:', err));
   }, []);
+
 
   const handleSourceSelect = useCallback((id: string | number, type: SourceType) => {
     const key = `${type}-${id}`;
@@ -188,6 +196,19 @@ const App: React.FC = () => {
     setOutputs(prev => [newOutput, ...prev]);
   }, []);
 
+  // Drop card from chat to Studio via DnD
+  const handleDropCard = useCallback((card: GenerativeCard) => {
+    const newOutput: Output = {
+      id: Date.now(),
+      title: card.title,
+      sources: '拖拽添加',
+      time: '刚刚',
+      type: 'article'
+    };
+
+    setOutputs(prev => [newOutput, ...prev]);
+  }, []);
+
   // Citation hover -> highlight source in SourceVault
   const handleCitationHover = useCallback((citation: Citation | null) => {
     if (citation && citation.sourceId) {
@@ -211,6 +232,75 @@ const App: React.FC = () => {
     }
   }, []);
 
+  // Autopilot Logic
+  const fetchTopics = useCallback(() => {
+    fetch('/api/autopilot')
+      .then(res => res.json())
+      .then(data => setTopics(data.topics || []))
+      .catch(() => {});
+  }, []);
+
+  const handleDiscover = useCallback(async () => {
+    setAutopilotLoading(true);
+    try {
+      const res = await fetch('/api/autopilot/discover');
+      const data = await res.json();
+      setTopics(prev => [...(data.topics || []), ...prev]);
+    } catch (e) {
+      console.error(e);
+    }
+    setAutopilotLoading(false);
+  }, []);
+
+  const handleProcessAll = useCallback(async () => {
+    setAutopilotProcessing(true);
+    try {
+      const res = await fetch('/api/autopilot/process-all', { method: 'POST' });
+      const data = await res.json();
+      setTopics(data.topics || []);
+      if (data.topics) {
+        data.topics.forEach((t: Topic) => handleTopicGenerated(t));
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    setAutopilotProcessing(false);
+  }, [handleTopicGenerated]);
+
+  const handleProcessOne = useCallback(async (id: string) => {
+    try {
+      const res = await fetch(`/api/autopilot/process/${id}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.topic) {
+        setTopics(prev => prev.map(t => t.id === id ? data.topic : t));
+        handleTopicGenerated(data.topic);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, [handleTopicGenerated]);
+
+  useEffect(() => {
+    if (activeNav === 'automation') {
+      fetchTopics();
+      const interval = setInterval(fetchTopics, 5000);
+      return () => clearInterval(interval);
+    }
+  }, [activeNav, fetchTopics]);
+
+  const agentStates = useMemo(() => {
+    const getAgentState = (agentName: string) => {
+      const working = topics.some(t => t.agent === agentName && t.status === 'generating');
+      return working ? 'working' : 'idle';
+    };
+    return [
+      { type: 'analyst', state: getAgentState('analyst') },
+      { type: 'hupu', state: getAgentState('hupu') },
+      { type: 'creative', state: getAgentState('creative') },
+      { type: 'media', state: getAgentState('media') }
+    ];
+  }, [topics]);
+
   const selectedSourcesList = useMemo(() => {
     const allArticles = sources.articles.map(s => ({ ...s, sourceType: 'article' as const, displayType: '文章' }));
     const allImages = sources.images.map(s => ({ ...s, sourceType: 'image' as const, displayType: '图片' }));
@@ -225,26 +315,22 @@ const App: React.FC = () => {
 
   const renderAutomationPage = () => (
     <div className="flex-1 flex gap-3 p-3 overflow-hidden">
-      {/* Left Panel - Source Vault */}
-      <SourceVault
-        sources={sources}
-        selectedSourceKeys={selectedSourceKeys}
-        highlightedSourceKey={highlightedSourceId || undefined}
-        onSourceSelect={handleSourceSelect}
-        onSourceDrag={handleSourceDrag}
-      />
+      {/* Left Panel - Agent Roles */}
+      <AgentVault agentStates={agentStates} />
 
-      {/* Center Panel - Autopilot */}
+      {/* Center Panel - Autopilot Space */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#141414] rounded-2xl overflow-hidden border border-white/10">
-        <AutopilotPanel onTopicGenerated={handleTopicGenerated} />
+        <AutopilotPanel agentStates={agentStates} />
       </div>
 
-      {/* Right Panel - Studio */}
-      <StudioPanel
-        selectedSourceCount={selectedSourceKeys.length}
-        onGenerate={handleGenerate}
-        outputs={outputs}
-        generating={generating}
+      {/* Right Panel - Task List */}
+      <TaskPanel
+        topics={topics}
+        loading={autopilotLoading}
+        processing={autopilotProcessing}
+        onDiscover={handleDiscover}
+        onProcessAll={handleProcessAll}
+        onProcessOne={handleProcessOne}
       />
     </div>
   );
@@ -344,6 +430,7 @@ const App: React.FC = () => {
         onGenerate={handleGenerate}
         outputs={outputs}
         generating={generating}
+        onDropCard={handleDropCard}
       />
     </div>
   );

@@ -69,7 +69,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   selectedSourceCount,
   selectedSourceKeys,
   sources,
-  onSourceSelect,
   onPushToStudio,
   onCitationHover
 }) => {

@@ -87,6 +87,11 @@ const TextView: React.FC<{ card: TextCard }> = ({ card }) => {
 };
 
 const GenerativeCardView: React.FC<GenerativeCardViewProps> = ({ card, onPushToStudio }) => {
+  const handleDragStart = (e: React.DragEvent) => {
+    e.dataTransfer.setData('application/x-generative-card', JSON.stringify(card));
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+
   const renderCard = () => {
     switch (card.type) {
       case 'data-comparison':
@@ -114,7 +119,11 @@ const GenerativeCardView: React.FC<GenerativeCardViewProps> = ({ card, onPushToS
   };
 
   return (
-    <div className="my-3 bg-[#1A1A1A] rounded-xl border border-white/5 overflow-hidden animate-slide-up">
+    <div
+      draggable
+      onDragStart={handleDragStart}
+      className="my-3 bg-[#1A1A1A] rounded-xl border border-white/5 overflow-hidden animate-slide-up cursor-grab active:cursor-grabbing hover:border-[#6680FF]/30 transition-colors"
+    >
       <div className="flex items-center justify-between px-3 py-2 border-b border-white/5">
         <div className="flex items-center gap-2">
           <i className={`${getCardIcon()} text-sm text-[#6680FF]`}></i>
