@@ -7,6 +7,7 @@ import StudioPanel from './components/StudioPanel';
 import AutopilotPanel from './components/AutopilotPanel';
 import AgentVault from './components/AgentVault';
 import TaskPanel from './components/TaskPanel';
+import ToastContainer, { ToastItem } from './components/Toast/Toast';
 import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask, Topic } from './types';
 import { generateArticle, generatePoster } from './services/api';
 import './styles.css';
@@ -311,6 +312,22 @@ const App: React.FC = () => {
       console.error(e);
     }
   }, [handleTopicGenerated]);
+
+  const handleQueueTopic = useCallback(async (topicData: { title: string; sourceIds: string[]; agent: string; outputType: string }) => {
+    try {
+      const res = await fetch('/api/autopilot/queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(topicData)
+      });
+      const data = await res.json();
+      if (data.topic) {
+        setTopics(prev => [data.topic, ...prev]);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, []);
 
   useEffect(() => {
     if (activeNav === 'automation') {
