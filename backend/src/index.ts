@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { join } from 'path';
 
 import chatRouter from './routes/chat';
+import chatSessionsRouter from './routes/chat-sessions';
 import sourcesRouter from './routes/sources';
 import generateRouter from './routes/generate';
 import autopilotRouter from './routes/autopilot';
@@ -33,6 +34,7 @@ app.use('/storage', express.static(join(__dirname, '..', '..', 'storage')));
 
 // Routes
 app.use('/api/chat', chatRouter);
+app.use('/api/chat-sessions', chatSessionsRouter);
 app.use('/api/sources', sourcesRouter);
 app.use('/api/generate', generateRouter);
 app.use('/api/autopilot', autopilotRouter);

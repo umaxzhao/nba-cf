@@ -7,6 +7,7 @@ import AgentSelector from '../AgentSelector';
 import GenerativeCardView from '../GenerativeCard';
 import CitationBadge from '../Citation';
 import PixelAvatar from '../PixelAvatar';
+import SessionSelector from '../SessionSelector/SessionSelector';
 
 type ContentType = 'chat' | 'article' | 'poster' | 'video' | 'podcast';
 
@@ -98,6 +99,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     } catch { /* ignore */ }
     return [WELCOME_MSG];
   });
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState('');
@@ -113,13 +115,25 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingText, streamingCards]);
 
-  // Persist messages to localStorage (skip if only the welcome message)
+  // Persist messages to localStorage + server session
   useEffect(() => {
     if (messages.length === 1 && messages[0].id === 'welcome') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     } catch { /* quota exceeded or private mode */ }
-  }, [messages]);
+
+    // Also save to server if we have a session
+    if (currentSessionId) {
+      const timer = setTimeout(() => {
+        fetch(`/api/chat-sessions/${currentSessionId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages, sourceIds: selectedSourceKeys }),
+        }).catch(() => {});
+      }, 2000); // debounce 2s
+      return () => clearTimeout(timer);
+    }
+  }, [messages, currentSessionId, selectedSourceKeys]);
 
   const selectedSourcesList = React.useMemo(() => {
     const allArticles = sources.articles.map(s => ({ ...s, sourceType: 'article' as const, displayType: '文章' }));
@@ -206,6 +220,50 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     }
 
     setStreaming(false);
+  };
+
+  // Session management
+  const handleNewSession = async () => {
+    try {
+      const res = await fetch('/api/chat-sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agent, sourceIds: selectedSourceKeys }),
+      });
+      const data = await res.json();
+      if (data.id) {
+        setCurrentSessionId(data.id);
+        setMessages([WELCOME_MSG]);
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch {
+      // Fallback: just clear local messages
+      setMessages([WELCOME_MSG]);
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  };
+
+  const handleSelectSession = async (sessionId: string) => {
+    try {
+      const res = await fetch(`/api/chat-sessions/${sessionId}`);
+      const data = await res.json();
+      if (data.session) {
+        setCurrentSessionId(sessionId);
+        const loadedMessages = data.session.messages as ChatMessage[];
+        if (loadedMessages && loadedMessages.length > 0) {
+          setMessages(loadedMessages);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(loadedMessages));
+        } else {
+          setMessages([WELCOME_MSG]);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleClearChat = () => {
+    handleNewSession();
   };
 
   const handlePushToStudio = useCallback((card: GenerativeCard) => {
@@ -500,14 +558,16 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                 </span>
               </div>
 
-              {/* Right: clear + send */}
+              {/* Right: session + clear + send */}
               <div className="flex items-center gap-1.5 shrink-0">
+                <SessionSelector
+                  currentSessionId={currentSessionId}
+                  onSelectSession={handleSelectSession}
+                  onNewSession={handleNewSession}
+                />
                 {messages.length > 1 && (
                   <button
-                    onClick={() => {
-                      setMessages([WELCOME_MSG]);
-                      localStorage.removeItem(STORAGE_KEY);
-                    }}
+                    onClick={handleClearChat}
                     title="清除对话"
                     className="w-7 h-7 flex items-center justify-center rounded-lg text-[#444444] hover:text-[#A0A0A0] hover:bg-white/5 transition-all"
                   >

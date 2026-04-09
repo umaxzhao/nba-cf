@@ -83,7 +83,6 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ onDayClick }) => {
 
   // Build calendar grid
   const days = calendar?.days || [];
-  const daysInMonth = days.length;
   const firstDayOfWeek = new Date(year, month - 1, 1).getDay(); // 0=Sun
 
   const monthNames = ['', '1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
