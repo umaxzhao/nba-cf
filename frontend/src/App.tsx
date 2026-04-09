@@ -10,6 +10,7 @@ import AgentVault from './components/AgentVault';
 import TaskPanel from './components/TaskPanel';
 import ContentCalendar from './components/ContentCalendar/ContentCalendar';
 import InsightEngine from './components/InsightEngine/InsightEngine';
+import GameDayPanel from './components/GameDayPanel/GameDayPanel';
 import AgentDetailPanel from './components/AgentDetailPanel/AgentDetailPanel';
 import ToastContainer, { ToastItem } from './components/Toast/Toast';
 import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask, Topic } from './types';
@@ -84,7 +85,7 @@ const App: React.FC = () => {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [autopilotLoading, setAutopilotLoading] = useState(false);
   const [autopilotProcessing, setAutopilotProcessing] = useState(false);
-  const [rightPanelView, setRightPanelView] = useState<'tasks' | 'calendar' | 'insights'>('tasks');
+  const [rightPanelView, setRightPanelView] = useState<'tasks' | 'calendar' | 'insights' | 'gameday'>('tasks');
 
   useEffect(() => {
     fetch('/api/sources')
@@ -569,6 +570,16 @@ const App: React.FC = () => {
               >
                 <i className="ri-lightbulb-flash-line mr-1"></i>洞察
               </button>
+              <button
+                onClick={() => setRightPanelView('gameday')}
+                className={`flex-1 py-2 text-[10px] font-medium transition-all ${
+                  rightPanelView === 'gameday'
+                    ? 'text-[#FF6B35] border-b-2 border-[#FF6B35]'
+                    : 'text-[#666666] hover:text-white'
+                }`}
+              >
+                <i className="ri-basketball-line mr-1"></i>比赛日
+              </button>
             </div>
             <div className="flex-1 overflow-hidden">
               {rightPanelView === 'tasks' ? (
@@ -584,6 +595,8 @@ const App: React.FC = () => {
                 />
               ) : rightPanelView === 'calendar' ? (
                 <ContentCalendar />
+              ) : rightPanelView === 'gameday' ? (
+                <GameDayPanel />
               ) : (
                 <InsightEngine />
               )}

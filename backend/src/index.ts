@@ -17,6 +17,7 @@ import videoRouter from './routes/video';
 import highlightsRouter from './routes/highlights';
 import calendarRouter from './routes/calendar';
 import insightsRouter from './routes/insights';
+import gamedayRouter from './routes/gameday';
 import { prisma } from './services/database';
 import { startAgentDaemon } from './services/agent-daemon';
 
@@ -47,6 +48,7 @@ app.use('/api/video', videoRouter);
 app.use('/api/highlights', highlightsRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/insights', insightsRouter);
+app.use('/api/gameday', gamedayRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
