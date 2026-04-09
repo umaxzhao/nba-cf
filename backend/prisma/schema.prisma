@@ -191,3 +191,30 @@ model AgentMemory {
 
   @@map("agent_memory")
 }
+
+// 聊天会话历史
+model ChatSession {
+  id        String   @id
+  title     String   @db.VarChar(500)
+  messages  Json
+  sourceIds String[] @map("source_ids")
+  agent     String   @default("analyst") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([updatedAt(sort: Desc)])
+  @@map("chat_sessions")
+}
+
+// 工作流持久化
+model Workflow {
+  id        String   @id
+  name      String   @db.VarChar(500)
+  nodes     Json
+  edges     Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([updatedAt(sort: Desc)])
+  @@map("workflows")
+}
