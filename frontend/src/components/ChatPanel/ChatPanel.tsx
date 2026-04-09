@@ -16,6 +16,7 @@ const CONTENT_TYPES: { value: ContentType; label: string; icon: string }[] = [
   { value: 'chat', label: '对话', icon: 'ri-chat-1-line' },
   { value: 'article', label: '文章', icon: 'ri-article-line' },
   { value: 'poster', label: '海报', icon: 'ri-image-line' },
+  { value: 'video', label: '视频', icon: 'ri-video-line' },
   { value: 'podcast', label: '播客', icon: 'ri-mic-line' },
 ];
 
@@ -171,6 +172,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       const typeLabels: Record<string, string> = {
         article: '请根据以上要求生成一篇完整的NBA文章。',
         poster: '请根据以上要求生成适合社交媒体的海报文案。',
+        video: '请根据以上要求生成一段NBA短视频脚本。',
         podcast: '请根据以上要求生成一段播客/视频脚本。',
       };
       messageText = `【内容类型：${contentType}】${text}\n${typeLabels[contentType] || ''}`;
@@ -449,8 +451,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                       const typeMatch = msg.content.match(/【内容类型：(\w+)】/);
                       if (!typeMatch) return null;
                       const type = typeMatch[1];
-                      const typeLabel: Record<string, string> = { article: '文章', poster: '海报', podcast: '播客' };
-                      const typeIcon: Record<string, string> = { article: 'ri-article-line', poster: 'ri-image-line', podcast: 'ri-mic-line' };
+                      const typeLabel: Record<string, string> = { article: '文章', poster: '海报', video: '视频', podcast: '播客' };
+                      const typeIcon: Record<string, string> = { article: 'ri-article-line', poster: 'ri-image-line', video: 'ri-video-line', podcast: 'ri-mic-line' };
                       return (
                         <span className="text-[8px] px-1.5 py-0.5 rounded bg-white/5 text-[#A0A0A0] flex items-center gap-0.5">
                           <i className={typeIcon[type] || 'ri-file-text-line'}></i>
