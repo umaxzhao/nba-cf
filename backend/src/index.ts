@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import { join } from 'path';
 
 import chatRouter from './routes/chat';
 import sourcesRouter from './routes/sources';
@@ -11,6 +12,7 @@ import workflowRouter from './routes/workflow';
 import seoTitlesRouter from './routes/seo-titles';
 import agentsRouter from './routes/agents';
 import ttsRouter from './routes/tts';
+import videoRouter from './routes/video';
 import { prisma } from './services/database';
 import { startAgentDaemon } from './services/agent-daemon';
 
@@ -23,6 +25,9 @@ const PORT = process.env.PORT || 5021;
 app.use(cors());
 app.use(express.json());
 
+// Static files (generated audio/video)
+app.use('/storage', express.static(join(__dirname, '..', '..', 'storage')));
+
 // Routes
 app.use('/api/chat', chatRouter);
 app.use('/api/sources', sourcesRouter);
@@ -33,6 +38,7 @@ app.use('/api/workflows', workflowRouter);
 app.use('/api/seo-titles', seoTitlesRouter);
 app.use('/api/agents', agentsRouter);
 app.use('/api/tts', ttsRouter);
+app.use('/api/video', videoRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
