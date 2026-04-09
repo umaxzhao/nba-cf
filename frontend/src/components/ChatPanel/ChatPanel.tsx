@@ -8,6 +8,7 @@ import GenerativeCardView from '../GenerativeCard';
 import CitationBadge from '../Citation';
 import PixelAvatar from '../PixelAvatar';
 import SessionSelector from '../SessionSelector/SessionSelector';
+import { useVoiceCopilot } from '../../hooks/useVoiceCopilot';
 
 type ContentType = 'chat' | 'article' | 'poster' | 'video' | 'podcast';
 
@@ -111,6 +112,13 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const streamingTextRef = useRef('');
 
+  const voiceCopilot = useVoiceCopilot();
+
+  // Cleanup voice resources on unmount
+  useEffect(() => {
+    return () => voiceCopilot.cleanup();
+  }, [voiceCopilot]);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingText, streamingCards]);
@@ -154,24 +162,24 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     media: 'media'
   };
 
-  const handleSend = async () => {
-    if (!inputValue.trim() || streaming) return;
+  const handleSendInternal = useCallback(async (text: string) => {
+    if (!text.trim() || streaming) return;
 
     // Prepend content type instruction when not chatting
-    let messageText = inputValue;
+    let messageText = text;
     if (contentType !== 'chat') {
       const typeLabels: Record<string, string> = {
         article: '请根据以上要求生成一篇完整的NBA文章。',
         poster: '请根据以上要求生成适合社交媒体的海报文案。',
         podcast: '请根据以上要求生成一段播客/视频脚本。',
       };
-      messageText = `【内容类型：${contentType}】${inputValue}\n${typeLabels[contentType] || ''}`;
+      messageText = `【内容类型：${contentType}】${text}\n${typeLabels[contentType] || ''}`;
     }
 
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
-      content: inputValue,
+      content: text,
       timestamp: Date.now(),
       agent
     };
@@ -207,6 +215,12 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         agent
       };
       setMessages(prev => [...prev, assistantMessage]);
+
+      // If voice mode was used, speak the response
+      if (voiceCopilot.lastCommand) {
+        voiceCopilot.speak(parsed.text || finalText);
+      }
+
       setStreamingText('');
       setStreamingCards([]);
     } catch (error) {
@@ -220,7 +234,23 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     }
 
     setStreaming(false);
+  }, [streaming, contentType, agent, selectedSourceKeys, selectedSourcesList, voiceCopilot]);
+
+  const handleSend = async () => {
+    if (!inputValue.trim() || streaming) return;
+    await handleSendInternal(inputValue);
   };
+
+  // Auto-send when voice command is finalized
+  const lastVoiceTimestamp = voiceCopilot.lastCommand?.timestamp;
+  useEffect(() => {
+    if (lastVoiceTimestamp && voiceCopilot.lastCommand?.text) {
+      const text = voiceCopilot.lastCommand.text.trim();
+      if (text && !streaming) {
+        handleSendInternal(text);
+      }
+    }
+  }, [lastVoiceTimestamp]);
 
   // Session management
   const handleNewSession = async () => {
@@ -558,8 +588,29 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                 </span>
               </div>
 
-              {/* Right: session + clear + send */}
+              {/* Right: session + clear + voice + send */}
               <div className="flex items-center gap-1.5 shrink-0">
+                {voiceCopilot.isSupported && (
+                  <button
+                    onClick={() =>
+                      voiceCopilot.state === 'listening'
+                        ? voiceCopilot.stopListening()
+                        : voiceCopilot.startListening()
+                    }
+                    title={voiceCopilot.state === 'listening' ? '停止录音' : '语音输入'}
+                    className={`w-7 h-7 flex items-center justify-center rounded-lg transition-all ${
+                      voiceCopilot.state === 'listening'
+                        ? 'bg-red-500/20 text-red-400 animate-pulse'
+                        : voiceCopilot.state === 'speaking'
+                          ? 'bg-blue-500/20 text-blue-400'
+                          : 'text-[#444444] hover:text-[#A0A0A0] hover:bg-white/5'
+                    }`}
+                  >
+                    <i className={`text-xs ${
+                      voiceCopilot.state === 'speaking' ? 'ri-volume-up-fill' : 'ri-mic-line'
+                    }`}></i>
+                  </button>
+                )}
                 <SessionSelector
                   currentSessionId={currentSessionId}
                   onSelectSession={handleSelectSession}
