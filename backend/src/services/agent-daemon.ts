@@ -2,6 +2,12 @@ import { prisma } from './database';
 import { getPromptTemplate } from './prompt-templates';
 import { generatePoster, platformPresets } from './poster-gen';
 import { getSoulConfig } from './agent-memory';
+import { textToSpeech } from './tts';
+import { generateSimpleVideo } from './video_worker';
+
+interface Topic {
+  outputType: 'article' | 'poster' | 'video' | 'podcast';
+}
 
 export interface AgentPosition {
   x: number;
@@ -16,6 +22,7 @@ export const agentPositions: Record<string, AgentPosition> = {
   editor: { x: 40, y: 25, state: 'idle', currentTask: null, tasksCompleted: 0 },
   posterDesigner: { x: 70, y: 20, state: 'idle', currentTask: null, tasksCompleted: 0 },
   podcastScripter: { x: 50, y: 40, state: 'idle', currentTask: null, tasksCompleted: 0 },
+  videoEditor: { x: 75, y: 45, state: 'idle', currentTask: null, tasksCompleted: 0 },
 };
 
 type AgentId = keyof typeof agentPositions;
@@ -142,10 +149,18 @@ async function crawlerTick() {
     const firstArticle = articles[0];
     const id = `topic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-    const outputType = 'article';
+    // Randomly assign output type for diverse content
+    const outputTypes: Topic['outputType'][] = ['article', 'article', 'poster', 'video', 'podcast'];
+    const outputType = outputTypes[Math.floor(Math.random() * outputTypes.length)];
 
-    // Determine agent role based on soul config or default
-    const assignedAgent = soul.taskScope.length > 0 ? soul.taskScope[0] : 'analyst';
+    // Determine agent role based on output type
+    const agentMap: Record<string, string> = {
+      article: 'editor',
+      poster: 'posterDesigner',
+      video: 'videoEditor',
+      podcast: 'podcastScripter',
+    };
+    const assignedAgent = agentMap[outputType] || 'analyst';
 
     await prisma.topic.create({
       data: {
@@ -318,7 +333,17 @@ async function podcastScripterTick() {
     );
 
     const result = parseAIResponse(outputText, pendingTopic.title);
-    await prisma.topic.update({ where: { id: pendingTopic.id }, data: { status: 'completed', result } });
+
+    // Generate TTS audio for the podcast script
+    let audioUrl = '';
+    try {
+      const ttsResult = await textToSpeech(result.content, 'Ethan', 'mp3');
+      audioUrl = ttsResult.audioUrl;
+    } catch (e) {
+      console.error('[Podcast TTS] Error:', e);
+    }
+
+    await prisma.topic.update({ where: { id: pendingTopic.id }, data: { status: 'completed', result: { ...result, audioUrl } } });
 
     agentPositions.podcastScripter.tasksCompleted++;
     await logActivity('podcastScripter', 'complete_task', pendingTopic.id, 'success', {
@@ -331,6 +356,77 @@ async function podcastScripterTick() {
   }
 
   setAgentState('podcastScripter', 'idle');
+}
+
+// --- Video Editor: processes pending video topics ---
+async function videoEditorTick() {
+  const soul = await getSoulConfig('videoEditor');
+  if (!soul.enabled) { agentPositions.videoEditor.state = 'idle'; return; }
+
+  const pendingTopic = await prisma.topic.findFirst({
+    where: { status: 'pending', outputType: 'video' },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  if (!pendingTopic) {
+    setAgentState('videoEditor', 'idle');
+    return;
+  }
+
+  setAgentState('videoEditor', 'working', pendingTopic.id);
+  await logActivity('videoEditor', 'claim_task', pendingTopic.id, 'info', { title: pendingTopic.title });
+  await prisma.topic.update({ where: { id: pendingTopic.id }, data: { status: 'generating' } });
+
+  setAgentPosition('videoEditor', 70 + Math.random() * 10, 50 + Math.random() * 10);
+
+  const startTime = Date.now();
+  try {
+    const sourceContext = await fetchSources(pendingTopic.sourceIds as string[]);
+    const prompt = `你是NBA短视频创作者，擅长制作快节奏集锦视频。请根据以下素材生成视频脚本。
+
+素材：
+${sourceContext}
+
+按JSON格式输出：
+{"title": "视频标题", "script": "解说文案（300字以内，适合口语表达）", "highlights": ["亮点1", "亮点2", "亮点3"]}`;
+
+    const outputText = await callAI(
+      '你是NBA短视频创作者，擅长撰写简洁有感染力的视频文案。请严格按JSON格式输出。',
+      prompt
+    );
+
+    const result = parseAIResponse(outputText, pendingTopic.title);
+
+    // Generate TTS audio for the script
+    let audioUrl = '';
+    try {
+      const ttsResult = await textToSpeech(result.content, 'Derek', 'mp3');
+      audioUrl = ttsResult.audioUrl;
+    } catch (e) {
+      console.error('[Video TTS] Error:', e);
+    }
+
+    // Generate video with title card
+    const videoResult = await generateSimpleVideo(
+      result.title,
+      result.content,
+      'douyin',
+      '#1a1a2e'
+    );
+
+    await prisma.topic.update({ where: { id: pendingTopic.id }, data: { status: 'completed', result: { ...result, videoUrl: videoResult.videoUrl, duration: videoResult.duration } } });
+
+    agentPositions.videoEditor.tasksCompleted++;
+    await logActivity('videoEditor', 'complete_task', pendingTopic.id, 'success', {
+      title: result.title,
+      processingTimeMs: Date.now() - startTime,
+    });
+  } catch (error) {
+    await prisma.topic.update({ where: { id: pendingTopic.id }, data: { status: 'failed' } });
+    await logActivity('videoEditor', 'fail_task', pendingTopic.id, 'error', { error: String(error) });
+  }
+
+  setAgentState('videoEditor', 'idle');
 }
 
 // --- Daemon control ---
@@ -351,6 +447,7 @@ export function startAgentDaemon() {
   intervals.push(setInterval(() => runWithCatch('Editor', editorTick), 60_000));
   intervals.push(setInterval(() => runWithCatch('PosterDesigner', posterDesignerTick), 120_000));
   intervals.push(setInterval(() => runWithCatch('PodcastScripter', podcastScripterTick), 120_000));
+  intervals.push(setInterval(() => runWithCatch('VideoEditor', videoEditorTick), 120_000));
 
   // Initial discovery run after 3 seconds
   setTimeout(() => runWithCatch('Crawler', crawlerTick), 3000);

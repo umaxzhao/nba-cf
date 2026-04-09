@@ -2,6 +2,8 @@
 import { prisma } from './database';
 import { getPromptTemplate } from './prompt-templates';
 import { generatePoster, platformPresets } from './poster-gen';
+import { generateSimpleVideo } from './video_worker';
+import { textToSpeech } from './tts';
 
 export interface Topic {
   id: string;
@@ -195,6 +197,185 @@ ${sourceContext}`;
   return toTopic(updated as unknown as Record<string, unknown>);
 }
 
+// Generate video content for a topic
+async function processVideoTopic(topicId: string, row: Record<string, unknown>): Promise<Topic | null> {
+  const articles = await prisma.newsfeed.findMany({
+    where: { id: { in: row.sourceIds as string[] } }
+  });
+
+  const sourceContext = articles.map(a =>
+    `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`
+  ).join('\n\n');
+
+  // Use LLM to generate video script
+  const API_KEY = process.env.DASHSCOPE_API_KEY || '';
+  const prompt = `你是一位NBA短视频创作者，擅长制作精彩的NBA集锦和分析短视频。请根据以下素材，生成一个短视频脚本。
+
+素材：
+${sourceContext}
+
+请按以下JSON格式输出：
+{
+  "title": "视频标题",
+  "script": "视频解说文案（简短有力，适合口语表达，300字以内）",
+  "highlights": ["亮点1", "亮点2", "亮点3"]
+}`;
+
+  const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'qwen-max',
+      input: {
+        messages: [
+          { role: 'system', content: '你是NBA短视频创作者，擅长撰写简洁有感染力的视频文案。请严格按JSON格式输出。' },
+          { role: 'user', content: prompt }
+        ]
+      },
+      parameters: { result_format: 'message' }
+    })
+  });
+
+  const data = await response.json();
+  const outputText = data.output?.choices?.[0]?.message?.content || '';
+
+  let videoContent: { title: string; script: string; highlights: string[] };
+  try {
+    const jsonMatch = outputText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      videoContent = JSON.parse(jsonMatch[0]);
+    } else {
+      videoContent = { title: row.title as string, script: outputText.slice(0, 300), highlights: [] };
+    }
+  } catch {
+    videoContent = { title: row.title as string, script: outputText.slice(0, 300), highlights: [] };
+  }
+
+  // Generate TTS audio for the script
+  let audioUrl = '';
+  try {
+    const ttsResult = await textToSpeech(videoContent.script, 'Derek', 'mp3');
+    audioUrl = ttsResult.audioUrl;
+  } catch (err) {
+    console.error('TTS failed, continuing without audio:', err);
+  }
+
+  // Generate video (use simple video with title card)
+  const videoResult = await generateSimpleVideo(
+    videoContent.title,
+    videoContent.script,
+    'douyin',
+    '#1a1a2e'
+  );
+
+  const result = {
+    title: videoContent.title,
+    content: videoContent.script,
+    highlights: videoContent.highlights,
+    videoUrl: videoResult.videoUrl,
+    duration: videoResult.duration,
+  };
+
+  const updated = await prisma.topic.update({
+    where: { id: topicId },
+    data: { status: 'completed', result },
+  });
+
+  return toTopic(updated as unknown as Record<string, unknown>);
+}
+
+// Generate podcast content for a topic
+async function processPodcastTopic(topicId: string, row: Record<string, unknown>): Promise<Topic | null> {
+  const articles = await prisma.newsfeed.findMany({
+    where: { id: { in: row.sourceIds as string[] } }
+  });
+
+  const sourceContext = articles.map(a =>
+    `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`
+  ).join('\n\n');
+
+  const API_KEY = process.env.DASHSCOPE_API_KEY || '';
+  const prompt = `你是一位NBA播客主持人，擅长用轻松有趣的方式讨论NBA话题。请根据以下素材，生成一段双人对谈播客脚本。
+
+素材：
+${sourceContext}
+
+请按以下JSON格式输出：
+{
+  "title": "播客标题",
+  "host_a": "主持人A的台词（开场+主要观点）",
+  "host_b": "主持人B的台词（回应+补充观点）",
+  "highlights": ["精彩观点1", "精彩观点2", "精彩观点3"]
+}`;
+
+  const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'qwen-max',
+      input: {
+        messages: [
+          { role: 'system', content: '你是NBA播客主持人，擅长用轻松对话的方式讨论篮球话题。请严格按JSON格式输出。' },
+          { role: 'user', content: prompt }
+        ]
+      },
+      parameters: { result_format: 'message' }
+    })
+  });
+
+  const data = await response.json();
+  const outputText = data.output?.choices?.[0]?.message?.content || '';
+
+  let podcastContent: { title: string; host_a: string; host_b: string; highlights: string[] };
+  try {
+    const jsonMatch = outputText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      podcastContent = JSON.parse(jsonMatch[0]);
+    } else {
+      podcastContent = { title: row.title as string, host_a: '', host_b: outputText.slice(0, 200), highlights: [] };
+    }
+  } catch {
+    podcastContent = { title: row.title as string, host_a: '', host_b: outputText.slice(0, 200), highlights: [] };
+  }
+
+  // Generate TTS for both hosts (alternating voices)
+  let hostAUrl = '';
+  let hostBUrl = '';
+  try {
+    if (podcastContent.host_a) {
+      const ttsA = await textToSpeech(podcastContent.host_a, 'Ethan', 'mp3');
+      hostAUrl = ttsA.audioUrl;
+    }
+    if (podcastContent.host_b) {
+      const ttsB = await textToSpeech(podcastContent.host_b, 'Chelsie', 'mp3');
+      hostBUrl = ttsB.audioUrl;
+    }
+  } catch (err) {
+    console.error('Podcast TTS failed, continuing with partial audio:', err);
+  }
+
+  const result = {
+    title: podcastContent.title,
+    content: `${podcastContent.host_a}\n\n${podcastContent.host_b}`,
+    highlights: podcastContent.highlights,
+    hostAAudio: hostAUrl,
+    hostBAudio: hostBUrl,
+  };
+
+  const updated = await prisma.topic.update({
+    where: { id: topicId },
+    data: { status: 'completed', result },
+  });
+
+  return toTopic(updated as unknown as Record<string, unknown>);
+}
+
 // Process a topic and generate content
 export async function processTopic(topicId: string): Promise<Topic | null> {
   const row = await prisma.topic.findUnique({ where: { id: topicId } });
@@ -212,6 +393,16 @@ export async function processTopic(topicId: string): Promise<Topic | null> {
     // Handle poster generation
     if (outputType === 'poster') {
       return await processPosterTopic(topicId, row);
+    }
+
+    // Handle video generation
+    if (outputType === 'video') {
+      return await processVideoTopic(topicId, row);
+    }
+
+    // Handle podcast generation
+    if (outputType === 'podcast') {
+      return await processPodcastTopic(topicId, row);
     }
 
     // Handle article generation (default)
