@@ -7,7 +7,6 @@ import AgentSelector from '../AgentSelector';
 import GenerativeCardView from '../GenerativeCard';
 import CitationBadge from '../Citation';
 import PixelAvatar from '../PixelAvatar';
-import PixelWorkspace from '../PixelWorkspace';
 
 interface ChatPanelProps {
   selectedSourceCount: number;
@@ -300,16 +299,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       </div>
 
       {/* Messages Area */}
-      <div className="flex-1 relative overflow-hidden">
-        {/* Pixel Workspace Background */}
-        <PixelWorkspace agentStates={[
-          { type: 'analyst', state: agent === 'analyst' ? (streaming ? 'thinking' : 'working') : 'idle' },
-          { type: 'hupu', state: agent === 'hupu' ? (streaming ? 'thinking' : 'working') : 'idle' },
-          { type: 'creative', state: agent === 'creative' ? (streaming ? 'thinking' : 'working') : 'idle' },
-          { type: 'media', state: agent === 'media' ? (streaming ? 'thinking' : 'working') : 'idle' }
-        ]} />
-
-        <div className="flex-1 overflow-y-auto p-6 custom-scrollbar relative z-20">
+      <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
         <div className="max-w-2xl mx-auto space-y-5">
           {messages.map((msg) => (
             <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
@@ -368,7 +358,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
 
           <div ref={messagesEndRef} />
         </div>
-      </div>
       </div>
 
       {/* Input Area */}
