@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Topic } from '../../types';
 
 interface TaskPanelProps {
@@ -8,6 +8,7 @@ interface TaskPanelProps {
   onDiscover: () => void;
   onProcessAll: () => void;
   onProcessOne: (id: string) => void;
+  onQueueTopic: (topic: { title: string; sourceIds: string[]; agent: string; outputType: string }) => void;
 }
 
 const statusConfig: Record<string, { icon: string; color: string; label: string }> = {
@@ -24,14 +25,19 @@ const agentConfig: Record<string, { label: string; color: string }> = {
   media: { label: '媒体', color: '#10B981' }
 };
 
-const TaskPanel: React.FC<TaskPanelProps> = ({ 
-  topics, 
-  loading, 
-  processing, 
-  onDiscover, 
-  onProcessAll, 
-  onProcessOne 
+const TaskPanel: React.FC<TaskPanelProps> = ({
+  topics,
+  loading,
+  processing,
+  onDiscover,
+  onProcessAll,
+  onProcessOne,
+  onQueueTopic
 }) => {
+  const [showQueueForm, setShowQueueForm] = useState(false);
+  const [queueTitle, setQueueTitle] = useState('');
+  const [queueOutputType, setQueueOutputType] = useState<'article' | 'poster'>('article');
+  const [queueAgent, setQueueAgent] = useState<'analyst' | 'hupu' | 'creative'>('analyst');
   return (
     <aside className="w-[320px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden shrink-0 border border-white/10">
       <div className="p-4 border-b border-white/5 flex items-center justify-between">
@@ -59,7 +65,81 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
             {processing ? '生成中...' : '一键生成'}
           </button>
         </div>
+        <button
+          onClick={() => setShowQueueForm(!showQueueForm)}
+          className="w-full py-1.5 px-3 rounded-xl text-[10px] text-[#A0A0A0] border border-white/10 hover:bg-[#1A1A1A] transition-all"
+        >
+          {showQueueForm ? '取消手动' : '+ 手动添加任务'}
+        </button>
       </div>
+
+      {showQueueForm && (
+        <div className="p-3 border-b border-white/5 bg-[#141414] space-y-2">
+          <input
+            type="text"
+            placeholder="任务标题"
+            value={queueTitle}
+            onChange={e => setQueueTitle(e.target.value)}
+            className="w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-[11px] text-white outline-none placeholder:text-[#666666] border border-white/5"
+          />
+          <div className="text-[9px] text-[#666666]">输出类型</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {[
+              { id: 'article' as const, label: '文章', icon: 'ri-article-line' },
+              { id: 'poster' as const, label: '海报', icon: 'ri-image-line' },
+            ].map(t => (
+              <button
+                key={t.id}
+                onClick={() => setQueueOutputType(t.id)}
+                className={`py-1.5 px-2 rounded-lg text-[10px] font-medium flex items-center gap-1.5 justify-center transition-all ${
+                  queueOutputType === t.id
+                    ? 'bg-white text-[#0A0A0A]'
+                    : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
+                }`}
+              >
+                <i className={`${t.icon} text-xs`}></i>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="text-[9px] text-[#666666]">Agent 角色</div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { id: 'analyst' as const, label: '分析师', color: '#6680FF' },
+              { id: 'hupu' as const, label: '虎扑', color: '#FF6B35' },
+              { id: 'creative' as const, label: '创意', color: '#A78BFA' },
+            ].map(a => (
+              <button
+                key={a.id}
+                onClick={() => setQueueAgent(a.id)}
+                className={`py-1.5 px-2 rounded-lg text-[10px] font-medium transition-all ${
+                  queueAgent === a.id
+                    ? 'bg-white text-[#0A0A0A]'
+                    : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
+                }`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => {
+              if (!queueTitle.trim()) return;
+              onQueueTopic({
+                title: queueTitle,
+                sourceIds: [],
+                agent: queueAgent,
+                outputType: queueOutputType,
+              });
+              setQueueTitle('');
+              setShowQueueForm(false);
+            }}
+            className="w-full py-2 bg-[#6680FF] rounded-xl text-[10px] text-white font-medium hover:bg-[#5570EE] transition-all"
+          >
+            加入队列
+          </button>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
         {topics.length === 0 ? (
@@ -110,9 +190,22 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
 
                 {topic.result && topic.status === 'completed' && (
                   <div className="mt-2 p-1.5 bg-black/40 rounded-lg border border-white/5">
-                    <div className="text-[9px] text-[#10B981] flex items-center gap-1">
-                      <i className="ri-article-line"></i> 生成结果已就绪
-                    </div>
+                    {topic.result.posterDataUrl ? (
+                      <div>
+                        <div className="text-[9px] text-[#FF6B35] flex items-center gap-1 mb-1">
+                          <i className="ri-image-line"></i> 海报已生成
+                        </div>
+                        <img
+                          src={topic.result.posterDataUrl}
+                          alt="海报预览"
+                          className="w-full rounded-lg max-h-24 object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div className="text-[9px] text-[#10B981] flex items-center gap-1">
+                        <i className="ri-article-line"></i> 文章已生成
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

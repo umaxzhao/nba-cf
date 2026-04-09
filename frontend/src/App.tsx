@@ -232,15 +232,17 @@ const App: React.FC = () => {
     }
   }, []);
 
-  const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; result?: { content: string } }) => {
+  const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; outputType?: string; result?: { content: string; posterDataUrl?: string } }) => {
     if (topic.status === 'completed' && topic.result) {
+      const isPoster = topic.outputType === 'poster' || topic.result.posterDataUrl;
       const newOutput: Output = {
         id: parseInt(topic.id.split('-')[1] || Date.now().toString()),
         title: topic.title,
         sources: '自动化生成',
         time: '刚刚',
-        type: 'article',
-        content: topic.result.content
+        type: isPoster ? 'poster' : 'article',
+        content: topic.result.content,
+        url: topic.result.posterDataUrl
       };
       setOutputs(prev => [newOutput, ...prev]);
     }
@@ -252,6 +254,22 @@ const App: React.FC = () => {
       .then(res => res.json())
       .then(data => setTopics(data.topics || []))
       .catch(() => {});
+  }, []);
+
+  const handleQueueTopic = useCallback(async (topic: { title: string; sourceIds: string[]; agent: string; outputType: string }) => {
+    try {
+      const res = await fetch('/api/autopilot/queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(topic),
+      });
+      const data = await res.json();
+      if (data.topic) {
+        setTopics(prev => [data.topic, ...prev]);
+      }
+    } catch (e) {
+      console.error(e);
+    }
   }, []);
 
   const handleDiscover = useCallback(async () => {
@@ -345,6 +363,7 @@ const App: React.FC = () => {
         onDiscover={handleDiscover}
         onProcessAll={handleProcessAll}
         onProcessOne={handleProcessOne}
+        onQueueTopic={handleQueueTopic}
       />
     </div>
   );

@@ -224,5 +224,7 @@ export interface Topic {
     title: string;
     content: string;
     highlights: string[];
+    posterDataUrl?: string;
+    posterPlatform?: string;
   };
 }
