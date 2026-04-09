@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import type { Node, Edge } from 'reactflow';
 import TopNav from './components/Sidebar';
 import SourceVault from './components/SourceVault';
 import ChatPanel from './components/ChatPanel';
@@ -35,6 +36,16 @@ interface WorkflowNode {
 const App: React.FC = () => {
   const [activeNav, setActiveNav] = useState<'workspace' | 'automation'>('workspace');
   const [centerMode, setCenterMode] = useState<'chat' | 'workflow'>('chat');
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const addToast = useCallback((message: string, type: ToastItem['type'] = 'error') => {
+    const id = Date.now();
+    setToasts(prev => [...prev, { id, message, type }]);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
 
   const [sources, setSources] = useState<{
     articles: ArticleSource[];
@@ -77,8 +88,8 @@ const App: React.FC = () => {
           data: data.data || { games: [], players: [], teams: [] }
         });
       })
-      .catch(err => console.error('Failed to load sources:', err));
-  }, []);
+      .catch(() => addToast('内容库加载失败，请检查网络连接后刷新页面'));
+  }, [addToast]);
 
 
   const handleSourceSelect = useCallback((id: string | number, type: SourceType) => {
@@ -177,10 +188,11 @@ const App: React.FC = () => {
       }
     } catch (error) {
       console.error('Generation error:', error);
+      addToast('生成失败，请稍后重试');
     }
 
     setGenerating(false);
-  }, [selectedSourceKeys, nodes.length]);
+  }, [selectedSourceKeys, nodes.length, addToast]);
 
   // Push card from chat to Studio
   const handlePushToStudio = useCallback((card: GenerativeCard) => {
@@ -233,6 +245,34 @@ const App: React.FC = () => {
     }
   }, []);
 
+  // Workflow save/load
+  const handleWorkflowSave = useCallback((nodes: Node[], edges: Edge[]) => {
+    fetch('/api/workflows', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: `工作流 ${new Date().toLocaleString('zh-CN')}`,
+        nodes,
+        edges,
+      }),
+    })
+      .then(res => res.json())
+      .then(() => setToasts(prev => [...prev, { id: Date.now(), message: '工作流已保存', type: 'success' }]))
+      .catch(() => setToasts(prev => [...prev, { id: Date.now(), message: '保存失败', type: 'error' }]));
+  }, []);
+
+  const handleWorkflowLoad = useCallback(async () => {
+    try {
+      const res = await fetch('/api/workflows');
+      const data = await res.json();
+      if (data.workflows && data.workflows.length > 0) {
+        const latest = data.workflows[0];
+        return { nodes: latest.nodes || [], edges: latest.edges || [] };
+      }
+    } catch { /* ignore */ }
+    return null;
+  }, []);
+
   const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; outputType?: string; result?: { content: string; posterDataUrl?: string } }) => {
     if (topic.status === 'completed' && topic.result) {
       const isPoster = topic.outputType === 'poster' || topic.result.posterDataUrl;
@@ -279,11 +319,11 @@ const App: React.FC = () => {
       const res = await fetch('/api/autopilot/discover');
       const data = await res.json();
       setTopics(prev => [...(data.topics || []), ...prev]);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      addToast('话题发现失败，请稍后重试');
     }
     setAutopilotLoading(false);
-  }, []);
+  }, [addToast]);
 
   const handleProcessAll = useCallback(async () => {
     setAutopilotProcessing(true);
@@ -294,11 +334,11 @@ const App: React.FC = () => {
       if (data.topics) {
         data.topics.forEach((t: Topic) => handleTopicGenerated(t));
       }
-    } catch (e) {
-      console.error(e);
+    } catch {
+      addToast('批量生成失败，请稍后重试');
     }
     setAutopilotProcessing(false);
-  }, [handleTopicGenerated]);
+  }, [handleTopicGenerated, addToast]);
 
   const handleProcessOne = useCallback(async (id: string) => {
     try {
@@ -308,26 +348,11 @@ const App: React.FC = () => {
         setTopics(prev => prev.map(t => t.id === id ? data.topic : t));
         handleTopicGenerated(data.topic);
       }
-    } catch (e) {
-      console.error(e);
+    } catch {
+      addToast('任务处理失败，请稍后重试');
     }
-  }, [handleTopicGenerated]);
+  }, [handleTopicGenerated, addToast]);
 
-  const handleQueueTopic = useCallback(async (topicData: { title: string; sourceIds: string[]; agent: string; outputType: string }) => {
-    try {
-      const res = await fetch('/api/autopilot/queue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(topicData)
-      });
-      const data = await res.json();
-      if (data.topic) {
-        setTopics(prev => [data.topic, ...prev]);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
 
   useEffect(() => {
     if (activeNav === 'automation') {
@@ -469,7 +494,11 @@ const App: React.FC = () => {
               onCitationHover={handleCitationHover}
             />
           ) : (
-            <WorkflowCanvas onNodeClick={(node) => console.log('Node:', node)} />
+            <WorkflowCanvas
+              onNodeClick={(node) => console.log('Node:', node)}
+              onSave={handleWorkflowSave}
+              onLoad={handleWorkflowLoad}
+            />
           )}
         </div>
       </div>
@@ -492,6 +521,7 @@ const App: React.FC = () => {
       <div className="flex flex-1 overflow-hidden">
         {activeNav === 'workspace' ? renderWorkspacePage() : renderAutomationPage()}
       </div>
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 };
