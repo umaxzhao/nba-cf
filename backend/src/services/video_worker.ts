@@ -115,47 +115,41 @@ export async function concatVideos(
   // Get durations of all clips
   const durations = await Promise.all(clips.map(c => getVideoDuration(c.filePath)));
 
-  // Build xfade filter chain
-  // For N clips: [0][1]xfade=..., then result[2]xfade=..., etc.
-  const transition = transitionType === 'wipeleft' ? 'wipeleft'
-    : transitionType === 'wiperight' ? 'wiperight'
-    : transitionType === 'slidedown' ? 'slideup'
-    : transitionType === 'slideup' ? 'slidedown'
-    : 'fade';
+  // Build xfade filter chain (video only, no audio)
+  const transition = ['fade', 'wipeleft', 'wiperight', 'slideup', 'slidedown', 'smoothleft', 'smoothright', 'dissolve'].includes(transitionType)
+    ? transitionType : 'fade';
 
   let filterComplex = '';
-  let currentInput = '[0:v]';
-
   for (let i = 0; i < clips.length - 1; i++) {
     const offset = durations.slice(0, i + 1).reduce((sum, d) => sum + d, 0) - (i + 1) * transitionDuration;
-    const nextInput = `[${i + 1}:v]`;
-    const outputLabel = i < clips.length - 2 ? `[v${i}]` : '';
-
-    if (i === 0) {
-      filterComplex += `${currentInput}${nextInput}xfade=transition=${transition}:duration=${transitionDuration}:offset=${offset}${outputLabel}`;
-    } else {
-      filterComplex += `[v${i - 1}]${nextInput}xfade=transition=${transition}:duration=${transitionDuration}:offset=${offset}${outputLabel}`;
-    }
-
-    if (i < clips.length - 2) {
-      filterComplex += ';';
-    }
+    const inputA = i === 0 ? '[0:v]' : `[v${i - 1}]`;
+    const inputB = `[${i + 1}:v]`;
+    const outputLabel = i < clips.length - 2 ? `[v${i}]` : '[outv]';
+    filterComplex += `${inputA}${inputB}xfade=transition=${transition}:duration=${transitionDuration}:offset=${offset}${outputLabel}`;
+    if (i < clips.length - 2) filterComplex += ';';
   }
 
-  // Also concat audio streams
-  const audioFilter = clips.map((_, i) => `[${i}:a]`).join('');
-  const audioOutput = `[outa]`;
-
-  // Build input arguments
   const inputs = clips.map(c => `-i "${c.filePath}"`).join(' ');
 
-  const command = `ffmpeg -y ${inputs} \
-    -filter_complex "${filterComplex};${audioFilter}concat=n=${clips.length}:v=0:a=1${audioOutput}" \
-    -map "[v${clips.length - 2}]" -map "[outa]" \
+  // Try with audio concat first, fallback to video-only
+  const commandWithAudio = `ffmpeg -y ${inputs} \
+    -filter_complex "${filterComplex};[0:a][1:a]concat=n=${clips.length}:v=0:a=1[outa]" \
+    -map "[outv]" -map "[outa]" \
     -c:v ${config.codec} -preset fast -crf 23 -pix_fmt yuv420p -c:a aac \
     "${outputPath}"`;
 
-  await execAsync(command, { timeout: 120000 });
+  const commandVideoOnly = `ffmpeg -y ${inputs} \
+    -filter_complex "${filterComplex}" \
+    -map "[outv]" \
+    -c:v ${config.codec} -preset fast -crf 23 -pix_fmt yuv420p -an \
+    "${outputPath}"`;
+
+  try {
+    await execAsync(commandWithAudio, { timeout: 120000 });
+  } catch {
+    // Fallback for clips without audio
+    await execAsync(commandVideoOnly, { timeout: 120000 });
+  }
 
   const stats = await getFileStats(outputPath);
 
@@ -192,14 +186,22 @@ export async function addSubtitle(
 }
 
 /**
- * Get video duration using FFprobe.
+ * Get video duration by parsing ffmpeg output.
  */
 export async function getVideoDuration(filePath: string): Promise<number> {
   try {
     const { stdout } = await execAsync(
-      `ffprobe -v error -show_entries format=duration -of csv=p=0 "${filePath}"`
+      `ffmpeg -i "${filePath}" 2>&1 || true`,
+      { shell: true }
     );
-    return parseFloat(stdout.trim());
+    const match = stdout.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2}\.\d{2})/);
+    if (match) {
+      const hours = parseInt(match[1]);
+      const minutes = parseInt(match[2]);
+      const seconds = parseFloat(match[3]);
+      return hours * 3600 + minutes * 60 + seconds;
+    }
+    return 0;
   } catch {
     return 0;
   }
