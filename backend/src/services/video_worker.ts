@@ -192,7 +192,7 @@ export async function getVideoDuration(filePath: string): Promise<number> {
   try {
     const { stdout } = await execAsync(
       `ffmpeg -i "${filePath}" 2>&1 || true`,
-      { shell: true }
+      { shell: '/bin/zsh' }
     );
     const match = stdout.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2}\.\d{2})/);
     if (match) {

@@ -8,6 +8,7 @@ import StudioPanel from './components/StudioPanel';
 import AutopilotPanel from './components/AutopilotPanel';
 import AgentVault from './components/AgentVault';
 import TaskPanel from './components/TaskPanel';
+import ContentCalendar from './components/ContentCalendar/ContentCalendar';
 import AgentDetailPanel from './components/AgentDetailPanel/AgentDetailPanel';
 import ToastContainer, { ToastItem } from './components/Toast/Toast';
 import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask, Topic } from './types';
@@ -82,6 +83,7 @@ const App: React.FC = () => {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [autopilotLoading, setAutopilotLoading] = useState(false);
   const [autopilotProcessing, setAutopilotProcessing] = useState(false);
+  const [rightPanelView, setRightPanelView] = useState<'tasks' | 'calendar'>('tasks');
 
   useEffect(() => {
     fetch('/api/sources')
@@ -501,7 +503,6 @@ const App: React.FC = () => {
     const all = [...allArticles, ...allImages, ...allVideos, ...allGames, ...allPlayers, ...allTeams];
     return all.filter(s => selectedSourceKeys.includes(`${s.sourceType}-${s.id}`));
   }, [sources, selectedSourceKeys]);
-
   const renderAutomationPage = () => (
     <div className="flex-1 flex gap-3 p-3 overflow-hidden">
       {/* Left Panel - Agent Roles */}
@@ -511,29 +512,63 @@ const App: React.FC = () => {
         onSelectAgent={(id) => setSelectedAgentId(id)}
       />
 
-      {/* Center Panel - Autopilot Space */}
+      {/* Center Panel - Autopilot Space (Stay active) */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#141414] rounded-2xl overflow-hidden border border-white/10">
-        {selectedAgentId ? (
-          <AgentDetailPanel 
-            agentId={selectedAgentId} 
-            onClose={() => setSelectedAgentId(null)} 
-          />
-        ) : (
-          <AutopilotPanel onSelectAgent={(id) => setSelectedAgentId(id)} />
-        )}
+        <AutopilotPanel onSelectAgent={(id) => setSelectedAgentId(id)} />
       </div>
 
-      {/* Right Panel - Task List */}
-      <TaskPanel
-        topics={topics}
-        loading={autopilotLoading}
-        processing={autopilotProcessing}
-        onDiscover={handleDiscover}
-        onProcessAll={handleProcessAll}
-        onProcessOne={handleProcessOne}
-        onQueueTopic={handleQueueTopic}
-        onPublish={handlePublish}
-      />
+      {/* Right Panel - Conditional: Agent Detail / Task List / Calendar */}
+      <div className="w-[340px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden border border-white/10 shrink-0">
+        {selectedAgentId ? (
+          <AgentDetailPanel
+            agentId={selectedAgentId}
+            onClose={() => setSelectedAgentId(null)}
+            onQueueTopic={handleQueueTopic}
+          />
+        ) : (
+          <>
+            {/* Tab Switcher */}
+            <div className="flex border-b border-white/5">
+              <button
+                onClick={() => setRightPanelView('tasks')}
+                className={`flex-1 py-2 text-[10px] font-medium transition-all ${
+                  rightPanelView === 'tasks'
+                    ? 'text-[#6680FF] border-b-2 border-[#6680FF]'
+                    : 'text-[#666666] hover:text-white'
+                }`}
+              >
+                <i className="ri-list-check-2 mr-1"></i>任务
+              </button>
+              <button
+                onClick={() => setRightPanelView('calendar')}
+                className={`flex-1 py-2 text-[10px] font-medium transition-all ${
+                  rightPanelView === 'calendar'
+                    ? 'text-[#6680FF] border-b-2 border-[#6680FF]'
+                    : 'text-[#666666] hover:text-white'
+                }`}
+              >
+                <i className="ri-calendar-line mr-1"></i>日历
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden">
+              {rightPanelView === 'tasks' ? (
+                <TaskPanel
+                  topics={topics}
+                  loading={autopilotLoading}
+                  processing={autopilotProcessing}
+                  onDiscover={handleDiscover}
+                  onProcessAll={handleProcessAll}
+                  onProcessOne={handleProcessOne}
+                  onQueueTopic={handleQueueTopic}
+                  onPublish={handlePublish}
+                />
+              ) : (
+                <ContentCalendar />
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 

@@ -14,6 +14,7 @@ import agentsRouter from './routes/agents';
 import ttsRouter from './routes/tts';
 import videoRouter from './routes/video';
 import highlightsRouter from './routes/highlights';
+import calendarRouter from './routes/calendar';
 import { prisma } from './services/database';
 import { startAgentDaemon } from './services/agent-daemon';
 
@@ -41,6 +42,7 @@ app.use('/api/agents', agentsRouter);
 app.use('/api/tts', ttsRouter);
 app.use('/api/video', videoRouter);
 app.use('/api/highlights', highlightsRouter);
+app.use('/api/calendar', calendarRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
