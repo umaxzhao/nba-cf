@@ -8,6 +8,7 @@ import generateRouter from './routes/generate';
 import autopilotRouter from './routes/autopilot';
 import posterRouter from './routes/poster';
 import workflowRouter from './routes/workflow';
+import seoTitlesRouter from './routes/seo-titles';
 import { prisma } from './services/database';
 
 dotenv.config();
@@ -26,6 +27,7 @@ app.use('/api/generate', generateRouter);
 app.use('/api/autopilot', autopilotRouter);
 app.use('/api/poster', posterRouter);
 app.use('/api/workflows', workflowRouter);
+app.use('/api/seo-titles', seoTitlesRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {

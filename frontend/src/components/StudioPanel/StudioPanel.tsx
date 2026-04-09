@@ -1,4 +1,4 @@
-import React, { useState, DragEvent } from 'react';
+import React, { useState, DragEvent, useEffect } from 'react';
 import { Output, GenerativeCard } from '../../types';
 
 interface StudioPanelProps {
@@ -196,6 +196,24 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   const [isDragOver, setIsDragOver] = useState(false);
   const [editingOutput, setEditingOutput] = useState<Output | null>(null);
   const [regenStyle, setRegenStyle] = useState('default');
+  const [seoTitles, setSeoTitles] = useState<{ platform: string; titles: string[] }[]>([]);
+  const [seoLoading, setSeoLoading] = useState(false);
+
+  const fetchSeoTitles = async () => {
+    setSeoLoading(true);
+    try {
+      const res = await fetch('/api/seo-titles/generate-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: editingOutput?.title, content: editingOutput?.content || '' }),
+      });
+      const data = await res.json();
+      if (data.results) {
+        setSeoTitles(data.results);
+      }
+    } catch { /* ignore */ }
+    setSeoLoading(false);
+  };
 
   const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
@@ -219,6 +237,12 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
       } catch { /* ignore invalid data */ }
     }
   };
+
+  // Reset SEO titles when editing output changes
+  useEffect(() => {
+    setSeoTitles([]);
+    setSeoLoading(false);
+  }, [editingOutput]);
 
   const generators = [
     { id: 'article' as const, title: '文章', icon: 'ri-article-line', color: '#6680FF', bgColor: 'bg-[#6680FF]/10' },
@@ -412,6 +436,48 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
                   ))}
                 </div>
               </>
+            )}
+
+            {/* SEO Title Suggestions */}
+            {(editingOutput.type === 'article' || editingOutput.type === 'poster') && (
+              <div className="border-t border-white/5 pt-3 mb-3">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-[11px] text-[#666666]">爆款标题推荐</div>
+                  <button
+                    onClick={fetchSeoTitles}
+                    disabled={seoLoading}
+                    className="text-[9px] px-2 py-1 rounded-lg bg-[#6680FF]/10 text-[#6680FF] hover:bg-[#6680FF]/20 transition-all disabled:opacity-50"
+                  >
+                    {seoLoading ? '生成中...' : '✨ AI 优化'}
+                  </button>
+                </div>
+                {seoTitles.length > 0 && (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar">
+                    {seoTitles.map((platformResult, idx) => (
+                      <div key={idx} className="text-[9px] text-[#A0A0A0]">
+                        <div className="text-[#666666] mb-0.5">
+                          {platformResult.platform === 'xiaohongshu' ? '小红书' :
+                           platformResult.platform === 'x' ? 'X/Twitter' :
+                           platformResult.platform === 'douyin' ? '抖音' : '微博'}
+                        </div>
+                        <div className="space-y-0.5">
+                          {platformResult.titles?.slice(0, 3).map((t: string, ti: number) => (
+                            <div
+                              key={ti}
+                              className="px-2 py-1 bg-[#1A1A1A] rounded-lg hover:bg-[#202020] cursor-pointer truncate transition-colors"
+                              onClick={() => {
+                                setEditingOutput(prev => prev ? { ...prev, title: t } : null);
+                              }}
+                            >
+                              {t}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
 
             <button
