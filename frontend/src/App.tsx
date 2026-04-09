@@ -265,27 +265,36 @@ const App: React.FC = () => {
           };
           setOutputs(prev => [newOutput, ...prev]);
         }
-      } else {
-        const typeLabels: Record<string, string> = {
-          audio: '音频概览',
-          slides: '演示文稿',
-          video_overview: '视频概览',
-          mindmap: '思维导图',
-          report: '报告',
-          flashcards: '闪卡',
-          quiz: '测验',
-          infographic: '信息图',
-          spreadsheet: '数据表格'
-        };
+      } else if (type === 'video') {
+        // Generate video with script from selected source titles
+        const sourceTitles = selectedSourceKeys.map(k => {
+          const parts = k.split('-');
+          return parts.slice(1).join('-');
+        }).join(', ');
+
+        const script = `NBA最新资讯速览：${sourceTitles.slice(0, 100)}`;
+
+        // Generate video
+        const videoRes = await fetch('/api/video/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: 'NBA热点视频',
+            content: script,
+            preset: 'douyin',
+          }),
+        });
+        const videoData = await videoRes.json();
 
         const newOutput: Output = {
           id: Date.now(),
-          title: `${typeLabels[type] || type} - 功能开发中`,
+          title: '短视频 - 抖音',
           sources: `${selectedSourceKeys.length} 个来源`,
           time: '刚刚',
-          type: type as any
+          type: 'video',
+          content: script,
+          url: videoData.videoUrl ? `/storage/video/${videoData.videoUrl.split('/').pop()}` : '',
         };
-
         setOutputs(prev => [newOutput, ...prev]);
       }
     } catch (error) {
