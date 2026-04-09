@@ -11,6 +11,13 @@ import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSour
 import { generateArticle, generatePoster } from './services/api';
 import './styles.css';
 
+interface GenerateConfig {
+  style?: string;
+  team?: string;
+  voiceStyle?: string;
+  duration?: string;
+}
+
 interface WorkflowNode {
   id: string;
   type: string;
@@ -208,6 +215,13 @@ const App: React.FC = () => {
 
     setOutputs(prev => [newOutput, ...prev]);
   }, []);
+
+  // Regenerate an existing output with new config
+  const handleRegenerate = useCallback((output: Output, config: GenerateConfig) => {
+    // Remove old output, trigger new generation
+    setOutputs(prev => prev.filter(o => o.id !== output.id));
+    handleGenerate(output.type as 'article' | 'poster' | 'video' | 'podcast', config);
+  }, [handleGenerate]);
 
   // Citation hover -> highlight source in SourceVault
   const handleCitationHover = useCallback((citation: Citation | null) => {
@@ -431,6 +445,7 @@ const App: React.FC = () => {
         outputs={outputs}
         generating={generating}
         onDropCard={handleDropCard}
+        onRegenerate={handleRegenerate}
       />
     </div>
   );

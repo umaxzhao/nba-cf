@@ -7,6 +7,7 @@ interface StudioPanelProps {
   outputs: Output[];
   generating: boolean;
   onDropCard?: (card: GenerativeCard) => void;
+  onRegenerate?: (output: Output, config: GenerateConfig) => void;
 }
 
 interface GenerateConfig {
@@ -188,10 +189,13 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   onGenerate,
   outputs,
   generating,
-  onDropCard
+  onDropCard,
+  onRegenerate
 }) => {
   const [modalType, setModalType] = useState<'article' | 'poster' | 'video' | 'podcast' | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [editingOutput, setEditingOutput] = useState<Output | null>(null);
+  const [regenStyle, setRegenStyle] = useState('default');
 
   const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
@@ -246,14 +250,12 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   return (
     <>
       <aside className="w-[320px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden shrink-0 border border-white/10">
-        {/* Header */}
-        <div className="p-4">
+        <div className="p-4 border-b border-white/5">
           <h2 className="text-xs font-semibold text-white">Studio</h2>
         </div>
 
         <div className="flex-1 overflow-y-auto px-3 pb-3 custom-scrollbar">
-          {/* Generator Cards - 2 per row */}
-          <div className="grid grid-cols-2 gap-2 mb-4">
+          <div className="p-3 grid grid-cols-2 gap-2">
             {generators.map(gen => (
               <div
                 key={gen.id}
@@ -268,63 +270,63 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
             ))}
           </div>
 
-          {/* Divider */}
-          <div className="py-2">
-            <div className="h-px bg-[#1A1A1A]"></div>
-          </div>
-
-          {/* Outputs - Drop Zone */}
-          <div
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={`rounded-xl transition-all p-2 ${
-              isDragOver ? 'bg-[#6680FF]/10 border border-[#6680FF]/30 border-dashed' : ''
-            }`}
-          >
-            {isDragOver && (
-              <div className="text-center py-3 text-[11px] text-[#6680FF]">
-                <i className="ri-download-line text-lg mb-1 block"></i>
-                拖放卡片到此处
-              </div>
-            )}
-            <div className="text-[10px] text-[#666666] font-medium px-1">
-              产出 ({outputs.length})
-            </div>
-            <div className="space-y-1.5">
-            {outputs.length === 0 ? (
-              <div className="text-center py-6 text-[#666666] text-[11px]">
-                暂无产出
-              </div>
-            ) : (
-              outputs.map(output => (
-                <div
-                  key={output.id}
-                  className="p-3 rounded-xl bg-[#1A1A1A] hover:bg-[#202020] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <i className={`${getIcon(output.type)} text-sm`} style={{ color: getIconColor(output.type) }}></i>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[11px] text-[#A0A0A0] line-clamp-1">{output.title}</div>
-                      <div className="text-[9px] text-[#666666] mt-0.5">{output.time}</div>
-                    </div>
-                  </div>
+          <div className="px-1 py-4">
+            <div className="h-px bg-white/5 mb-4"></div>
+            
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`rounded-xl transition-all p-2 ${
+                isDragOver ? 'bg-[#6680FF]/10 border border-[#6680FF]/30 border-dashed' : ''
+              }`}
+            >
+              {isDragOver && (
+                <div className="text-center py-3 text-[11px] text-[#6680FF]">
+                  <i className="ri-download-line text-lg mb-1 block"></i>
+                  拖放卡片到此处
                 </div>
-              ))
-            )}
-          </div>
+              )}
+              
+              <div className="text-[10px] text-[#666666] font-medium px-1 mb-2">
+                产出 ({outputs.length})
+              </div>
+              
+              <div className="space-y-1.5">
+                {outputs.length === 0 ? (
+                  <div className="text-center py-6 text-[#666666] text-[11px]">
+                    暂无产出
+                  </div>
+                ) : (
+                  outputs.map(output => (
+                    <div
+                      key={output.id}
+                      onClick={() => setEditingOutput(output)}
+                      className="p-3 rounded-xl bg-[#1A1A1A] hover:bg-[#202020] transition-colors cursor-pointer border border-white/5 group"
+                    >
+                      <div className="flex items-center gap-2">
+                        <i className={`${getIcon(output.type)} text-sm`} style={{ color: getIconColor(output.type) }}></i>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[11px] text-[#A0A0A0] line-clamp-1">{output.title}</div>
+                          <div className="text-[9px] text-[#666666] mt-0.5">{output.time}</div>
+                        </div>
+                        <i className="ri-settings-3-line text-[#666666] group-hover:text-white transition-colors text-xs"></i>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="p-3 border-t border-[#1A1A1A]">
-          <div className="text-center text-[10px] text-[#666666] py-2">
+        <div className="p-4 border-t border-white/5 bg-black/20">
+          <div className="text-center text-[10px] text-[#666666]">
             {selectedSourceCount} 个来源已选择
           </div>
         </div>
       </aside>
 
-      {/* Modal */}
       {modalType && (
         <GeneratorModal
           type={modalType}
@@ -334,6 +336,99 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
           generating={generating}
           selectedSourceCount={selectedSourceCount}
         />
+      )}
+
+      {/* Regenerate Modal */}
+      {editingOutput && (
+        <div
+          className="fixed inset-0 bg-black/60 flex items-center justify-center z-50"
+          onClick={() => setEditingOutput(null)}
+        >
+          <div
+            className="bg-[#141414] rounded-2xl p-6 w-[340px] animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="text-sm font-semibold text-white">重新生成</h3>
+                <p className="text-[10px] text-[#666666] mt-1">{editingOutput.title}</p>
+              </div>
+              <button
+                onClick={() => setEditingOutput(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-[#666666] hover:text-white hover:bg-[#1A1A1A] transition-all"
+              >
+                <i className="ri-close-line text-lg"></i>
+              </button>
+            </div>
+
+            {editingOutput.type === 'article' && (
+              <>
+                <div className="text-[11px] text-[#666666] mb-2">文章风格</div>
+                <div className="grid grid-cols-2 gap-2 mb-4">
+                  {[
+                    { id: 'default', label: '专业分析' },
+                    { id: 'hupu', label: '虎扑风格' },
+                    { id: 'espn', label: 'ESPN深度' },
+                    { id: 'viral', label: '爆款文案' },
+                  ].map(s => (
+                    <button
+                      key={s.id}
+                      onClick={() => setRegenStyle(s.id)}
+                      className={`py-2.5 px-3 rounded-xl text-[11px] font-medium text-left transition-all ${
+                        regenStyle === s.id
+                          ? 'bg-white text-[#0A0A0A]'
+                          : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {editingOutput.type === 'poster' && (
+              <>
+                <div className="text-[11px] text-[#666666] mb-2">发布平台</div>
+                <div className="grid grid-cols-2 gap-2 mb-4">
+                  {[
+                    { id: 'xiaohongshu', label: '小红书', ratio: '3:4' },
+                    { id: 'x', label: 'X/Twitter', ratio: '16:9' },
+                    { id: 'douyin', label: '抖音', ratio: '9:16' },
+                    { id: 'weibo', label: '微博', ratio: '1:1' },
+                  ].map(s => (
+                    <button
+                      key={s.id}
+                      onClick={() => setRegenStyle(s.id)}
+                      className={`py-2.5 px-3 rounded-xl text-[11px] font-medium text-left transition-all ${
+                        regenStyle === s.id
+                          ? 'bg-white text-[#0A0A0A]'
+                          : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
+                      }`}
+                    >
+                      <div>{s.label}</div>
+                      <div className="text-[9px] opacity-60">{s.ratio}</div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            <button
+              onClick={() => {
+                const config: GenerateConfig = {};
+                if (editingOutput.type === 'article') config.style = regenStyle;
+                else if (editingOutput.type === 'poster') config.style = regenStyle;
+                onRegenerate?.(editingOutput, config);
+                setEditingOutput(null);
+              }}
+              disabled={generating}
+              className="w-full py-3 bg-white text-[#0A0A0A] rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+            >
+              {generating ? '重新生成中...' : '重新生成'}
+            </button>
+          </div>
+        </div>
       )}
     </>
   );
