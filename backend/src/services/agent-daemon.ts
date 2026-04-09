@@ -126,57 +126,61 @@ async function crawlerTick() {
     take: 15,
   });
 
-  const grouped = new Map<string, typeof recentArticles>();
-  for (const a of recentArticles) {
-    const key = a.source || 'general';
-    if (!grouped.has(key)) grouped.set(key, []);
-    grouped.get(key)!.push(a);
+  // Generate smart topic title using AI
+  const titles = recentArticles.slice(0, 3).map(a => a.caption || '').filter(Boolean).join('\n');
+  let topicTitle = 'NBA 热点新闻';
+  let topicDesc = '自动发现的内容话题';
+
+  try {
+    const aiResponse = await callAI(
+      '你是NBA内容编辑，擅长从新闻中提炼核心话题。请返回简短JSON。',
+      `根据以下新闻标题，生成一个吸引人的话题标题和简介：\n${titles}\n\nJSON格式：{"title": "话题标题（15字以内）", "desc": "一句话简介（50字以内）"}`
+    );
+    const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+      topicTitle = parsed.title || topicTitle;
+      topicDesc = parsed.desc || topicDesc;
+    }
+  } catch {
+    // fallback
   }
 
-  let discovered = 0;
-  for (const [source, articles] of grouped.entries()) {
-    if (articles.length === 0 || discovered >= 3) break;
+  // Create one smart topic from all recent articles
+  const articleIds = recentArticles.slice(0, 5).map(a => a.id);
+  const outputTypes: Topic['outputType'][] = ['article', 'poster', 'video', 'podcast'];
+  const outputType = outputTypes[Math.floor(Math.random() * outputTypes.length)];
+  const agentMap: Record<string, string> = {
+    article: 'editor',
+    poster: 'posterDesigner',
+    video: 'videoEditor',
+    podcast: 'podcastScripter',
+  };
+  const assignedAgent = agentMap[outputType] || 'analyst';
 
-    const articleIds = articles.slice(0, 3).map(a => a.id);
-    const existing = await prisma.topic.findFirst({
-      where: {
-        sourceIds: { has: articleIds[0] },
-        createdAt: { gt: new Date(Date.now() - 3600000) },
-      },
-    });
-    if (existing) continue;
+  // Check for duplicates
+  const existing = await prisma.topic.findFirst({
+    where: {
+      sourceIds: { has: articleIds[0] },
+      createdAt: { gt: new Date(Date.now() - 3600000) },
+    },
+  });
 
-    const firstArticle = articles[0];
+  if (!existing && recentArticles.length > 0) {
     const id = `topic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-    // Randomly assign output type for diverse content
-    const outputTypes: Topic['outputType'][] = ['article', 'article', 'poster', 'video', 'podcast'];
-    const outputType = outputTypes[Math.floor(Math.random() * outputTypes.length)];
-
-    // Determine agent role based on output type
-    const agentMap: Record<string, string> = {
-      article: 'editor',
-      poster: 'posterDesigner',
-      video: 'videoEditor',
-      podcast: 'podcastScripter',
-    };
-    const assignedAgent = agentMap[outputType] || 'analyst';
-
     await prisma.topic.create({
       data: {
         id,
-        title: `${source}: ${firstArticle.caption?.slice(0, 40) || '热点话题'}`,
-        description: firstArticle.caption?.slice(0, 100) || '自动发现的热点话题',
+        title: topicTitle,
+        description: topicDesc,
         sourceIds: articleIds,
         status: 'pending',
         agent: assignedAgent,
         outputType,
       },
     });
-
     setAgentPosition('crawler', 10 + Math.random() * 30, 10 + Math.random() * 30);
-    await logActivity('crawler', 'discover', id, 'success', { source, articleCount: articles.length });
-    discovered++;
+    await logActivity('crawler', 'discover', id, 'success', { articleCount: articleIds.length });
   }
 
   setAgentState('crawler', 'idle');

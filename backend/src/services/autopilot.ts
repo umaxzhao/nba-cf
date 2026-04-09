@@ -35,7 +35,48 @@ function toTopic(row: Record<string, unknown>): Topic {
   };
 }
 
-// Auto-discover topics from recent articles
+// Smart topic clustering using AI to generate meaningful topic titles
+async function generateTopicInfo(articles: Array<{ caption?: string | null; source?: string | null }>): Promise<{ title: string; description: string; keywords: string[] }> {
+  const API_KEY = process.env.DASHSCOPE_API_KEY || '';
+  const titles = articles.slice(0, 3).map(a => a.caption || '').filter(Boolean).join('\n');
+
+  try {
+    const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'qwen-max',
+        input: {
+          messages: [
+            { role: 'system', content: '你是NBA内容编辑，擅长从多篇新闻中提炼核心话题，生成吸引人的选题标题和简介。请严格按JSON格式输出。' },
+            { role: 'user', content: `以下是几篇NBA新闻的标题，请分析它们的共同主题，生成一个吸引人的选题标题和简短描述：\n\n${titles}\n\n按JSON格式输出：\n{"title": "吸引人的选题标题（15字以内）", "description": "一句话简介（50字以内）", "keywords": ["关键词1", "关键词2"]}` }
+          ]
+        },
+        parameters: { result_format: 'message' }
+      })
+    });
+
+    const data = await response.json();
+    const outputText = data.output?.choices?.[0]?.message?.content || '';
+    const jsonMatch = outputText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      return JSON.parse(jsonMatch[0]);
+    }
+  } catch {
+    // fallback to simple grouping
+  }
+
+  return {
+    title: `${articles[0].source || 'NBA'} 热点`,
+    description: articles[0].caption?.slice(0, 50) || '自动发现的话题',
+    keywords: [],
+  };
+}
+
+// Auto-discover topics from recent articles with smart clustering
 export async function discoverTopics(limit = 5): Promise<Topic[]> {
   const recentArticles = await prisma.newsfeed.findMany({
     where: {
@@ -46,39 +87,37 @@ export async function discoverTopics(limit = 5): Promise<Topic[]> {
     take: limit * 3,
   });
 
-  // Group articles by source/platform to create topic clusters
-  const grouped = new Map<string, typeof recentArticles>();
-  for (const article of recentArticles) {
-    const key = article.source || 'general';
-    if (!grouped.has(key)) grouped.set(key, []);
-    grouped.get(key)!.push(article);
-  }
+  if (recentArticles.length === 0) return [];
 
-  const topics: Topic[] = [];
   const outputTypes: Topic['outputType'][] = ['article', 'poster', 'video', 'podcast'];
   const agents: Topic['agent'][] = ['analyst', 'creative', 'hupu', 'analyst'];
 
-  for (const [source, articles] of grouped.entries()) {
-    if (articles.length === 0) continue;
+  // Use AI to generate smart topic info
+  const topicInfo = await generateTopicInfo(recentArticles);
 
-    const articleIds = articles.slice(0, 3).map(a => a.id);
-    const firstArticle = articles[0];
-    const idx = topics.length;
-    const outputType = outputTypes[idx % outputTypes.length];
-    const agent = agents[idx % agents.length];
+  const articleIds = recentArticles.slice(0, 5).map(a => a.id);
+  const topics: Topic[] = [];
+
+  for (let i = 0; i < Math.min(limit, 1); i++) {
+    const startIdx = Math.floor((i * recentArticles.length) / limit);
+    const endIdx = Math.min(startIdx + 3, recentArticles.length);
+    const chunk = recentArticles.slice(startIdx, endIdx);
+    if (chunk.length === 0) break;
+
+    const chunkIds = chunk.map(a => a.id);
+    const outputType = outputTypes[i % outputTypes.length];
+    const agent = agents[i % agents.length];
 
     topics.push({
       id: `topic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: `${source} 热门话题`,
-      description: firstArticle.caption?.slice(0, 50) + '...' || '自动发现的热点话题',
-      sourceIds: articleIds,
+      title: topicInfo.title,
+      description: topicInfo.description,
+      sourceIds: chunkIds,
       status: 'pending',
       agent,
       outputType,
       createdAt: new Date().toISOString(),
     });
-
-    if (topics.length >= limit) break;
   }
 
   return topics;
