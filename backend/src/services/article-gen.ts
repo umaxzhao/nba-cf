@@ -1,5 +1,5 @@
 import { getPromptTemplate } from './prompt-templates';
-import sourcesData from '../../../data/sources.json';
+import { prisma } from './database';
 
 function getApiKey(): string {
   return process.env.DASHSCOPE_API_KEY || '';
@@ -11,23 +11,29 @@ interface Article {
   title: string;
   content: string;
   highlights: string[];
-  sources: number[];
+  sources: string[]; // 改为 string[] 类型
   style: string;
   createdAt: string;
 }
 
 export async function generateArticle(
-  sourceIds: number[],
+  sourceIds: string[], // 改为 string[] 类型
   style: string,
   customTitle?: string
 ): Promise<Article> {
   const API_KEY = getApiKey();
-  const allSources = [
-    ...(sourcesData as any).articles || [],
-    ...(sourcesData as any).images || [],
-    ...(sourcesData as any).videos || []
-  ];
-  const sources = allSources.filter((s: any) => sourceIds.includes(s.id));
+
+  // 从数据库获取实际内容
+  const articles = await prisma.newsfeed.findMany({
+    where: { id: { in: sourceIds } }
+  });
+
+  const sources = articles.map(a => ({
+    platform: a.source || 'NBA',
+    title: a.caption || '无标题',
+    content: a.content || a.caption || '(无详细内容)'
+  }));
+
   const stylePrompt = getStylePrompt(style);
   const sourceContext = sources.map(s =>
     `【${s.platform}】${s.title}\n内容: ${s.content}`

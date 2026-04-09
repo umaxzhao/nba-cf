@@ -2,7 +2,7 @@ import express, { Request, Response } from 'express';
 import { generateArticle } from '../services/article-gen';
 
 interface GenerateRequest {
-  sourceIds: number[];
+  sourceIds: string[]; // 改为 string[] 类型
   style: 'default' | 'hupu' | 'espn' | 'viral';
   title?: string;
 }

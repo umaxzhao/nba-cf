@@ -99,13 +99,13 @@ const GeneratorModal: React.FC<GeneratorModalProps> = ({
 
         {type === 'poster' && (
           <>
-            <div className="text-[11px] text-[#666666] mb-2">海报风格</div>
+            <div className="text-[11px] text-[#666666] mb-2">发布平台</div>
             <div className="grid grid-cols-2 gap-2 mb-5">
               {[
-                { id: 'milestone', label: '里程碑纪念' },
-                { id: 'player', label: '球员致敬' },
-                { id: 'data', label: '数据可视化' },
-                { id: 'game', label: '战报海报' },
+                { id: 'xiaohongshu', label: '小红书', ratio: '3:4' },
+                { id: 'x', label: 'X/Twitter', ratio: '16:9' },
+                { id: 'douyin', label: '抖音', ratio: '9:16' },
+                { id: 'weibo', label: '微博', ratio: '1:1' },
               ].map(s => (
                 <button
                   key={s.id}
@@ -116,7 +116,8 @@ const GeneratorModal: React.FC<GeneratorModalProps> = ({
                       : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
                   }`}
                 >
-                  {s.label}
+                  <div>{s.label}</div>
+                  <div className="text-[9px] opacity-60">{s.ratio}</div>
                 </button>
               ))}
             </div>
@@ -190,10 +191,10 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   const [modalType, setModalType] = useState<'article' | 'poster' | 'video' | 'podcast' | null>(null);
 
   const generators = [
-    { id: 'article' as const, title: '文章', icon: 'ri-article-line', color: '#60A5FA', bgColor: 'bg-[#60A5FA]/10' },
-    { id: 'poster' as const, title: '海报', icon: 'ri-image-line', color: '#F472B6', bgColor: 'bg-[#F472B6]/10' },
+    { id: 'article' as const, title: '文章', icon: 'ri-article-line', color: '#6680FF', bgColor: 'bg-[#6680FF]/10' },
+    { id: 'poster' as const, title: '海报', icon: 'ri-image-line', color: '#FF6B35', bgColor: 'bg-[#FF6B35]/10' },
     { id: 'video' as const, title: '视频', icon: 'ri-video-line', color: '#A78BFA', bgColor: 'bg-[#A78BFA]/10' },
-    { id: 'podcast' as const, title: '播客', icon: 'ri-mic-line', color: '#22D3EE', bgColor: 'bg-[#22D3EE]/10' },
+    { id: 'podcast' as const, title: '播客', icon: 'ri-mic-line', color: '#10B981', bgColor: 'bg-[#10B981]/10' },
   ];
 
   const getIcon = (type: string) => {
@@ -208,10 +209,10 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
 
   const getIconColor = (type: string) => {
     switch (type) {
-      case 'article': return '#60A5FA';
-      case 'poster': return '#F472B6';
+      case 'article': return '#6680FF';
+      case 'poster': return '#FF6B35';
       case 'video': return '#A78BFA';
-      case 'podcast': return '#22D3EE';
+      case 'podcast': return '#10B981';
       default: return '#A0A0A0';
     }
   };

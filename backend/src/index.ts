@@ -5,12 +5,14 @@ import dotenv from 'dotenv';
 import chatRouter from './routes/chat';
 import sourcesRouter from './routes/sources';
 import generateRouter from './routes/generate';
+import autopilotRouter from './routes/autopilot';
+import posterRouter from './routes/poster';
 import { prisma } from './services/database';
 
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 5021;
 
 // Middleware
 app.use(cors());
@@ -20,6 +22,8 @@ app.use(express.json());
 app.use('/api/chat', chatRouter);
 app.use('/api/sources', sourcesRouter);
 app.use('/api/generate', generateRouter);
+app.use('/api/autopilot', autopilotRouter);
+app.use('/api/poster', posterRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {

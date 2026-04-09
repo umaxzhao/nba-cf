@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArticleSource, ImageSource, VideoSource, DataSource, SourceType } from '../../types';
+import { ArticleSource, ImageSource, VideoSource, DataSource, SourceType, DataSubType, GameDataSource, PlayerDataSource, TeamDataSource } from '../../types';
 import SourceDetail from '../SourceDetail';
 
 interface SourceVaultProps {
@@ -7,20 +7,27 @@ interface SourceVaultProps {
     articles: ArticleSource[];
     images: ImageSource[];
     videos: VideoSource[];
-    data: DataSource[];
+    data: {
+      games: GameDataSource[];
+      players: PlayerDataSource[];
+      teams: TeamDataSource[];
+    };
   };
-  selectedSourceIds: number[];
-  onSourceSelect: (id: number, type: SourceType) => void;
+  selectedSourceKeys: string[];
+  highlightedSourceKey?: string;
+  onSourceSelect: (id: string | number, type: SourceType) => void;
   onSourceDrag: (source: ArticleSource | ImageSource | VideoSource | DataSource, type: SourceType) => void;
 }
 
 const SourceVault: React.FC<SourceVaultProps> = ({
   sources,
-  selectedSourceIds,
+  selectedSourceKeys,
+  highlightedSourceKey,
   onSourceSelect,
   onSourceDrag
 }) => {
   const [activeTab, setActiveTab] = useState<SourceType>('article');
+  const [dataSubTab, setDataSubTab] = useState<DataSubType>('game');
   const [searchQuery, setSearchQuery] = useState('');
   const [platformFilter, setPlatformFilter] = useState<string>('All');
   const [detailSource, setDetailSource] = useState<{
@@ -32,7 +39,13 @@ const SourceVault: React.FC<SourceVaultProps> = ({
     { id: 'article' as SourceType, label: '文章', count: sources.articles.length },
     { id: 'image' as SourceType, label: '图片', count: sources.images.length },
     { id: 'video' as SourceType, label: '视频', count: sources.videos.length },
-    { id: 'data' as SourceType, label: '数据', count: sources.data.length },
+    { id: 'data' as SourceType, label: '数据', count: sources.data.games.length + sources.data.players.length + sources.data.teams.length },
+  ];
+
+  const dataSubTabs = [
+    { id: 'game' as DataSubType, label: '比赛', count: sources.data.games.length },
+    { id: 'player' as DataSubType, label: '球员', count: sources.data.players.length },
+    { id: 'team' as DataSubType, label: '球队', count: sources.data.teams.length },
   ];
 
   const getPlatforms = () => {
@@ -67,7 +80,18 @@ const SourceVault: React.FC<SourceVaultProps> = ({
         list = sources.videos;
         break;
       case 'data':
-        list = sources.data;
+        // 根据子标签选择数据
+        switch (dataSubTab) {
+          case 'game':
+            list = sources.data.games;
+            break;
+          case 'player':
+            list = sources.data.players;
+            break;
+          case 'team':
+            list = sources.data.teams;
+            break;
+        }
         break;
     }
 
@@ -92,7 +116,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
   const currentSources = getFilteredSources();
 
   return (
-    <div className="flex shrink-0 gap-[5px]">
+    <div className="flex shrink-0 gap-[5px] h-full">
       {/* Source List - Floating Panel */}
       <aside className="w-[320px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden shrink-0 border border-white/10">
         {/* Header */}
@@ -124,6 +148,28 @@ const SourceVault: React.FC<SourceVaultProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Data Sub-Tabs - 仅在数据标签激活时显示 */}
+          {activeTab === 'data' && (
+            <div className="flex gap-1 bg-[#1A1A1A]/50 rounded-lg p-1">
+              {dataSubTabs.map(subTab => (
+                <button
+                  key={subTab.id}
+                  onClick={() => {
+                    setDataSubTab(subTab.id);
+                    setDetailSource(null);
+                  }}
+                  className={`flex-1 py-1 text-[10px] font-medium rounded-md transition-all ${
+                    dataSubTab === subTab.id
+                      ? 'bg-[#6680FF] text-white'
+                      : 'text-[#666666] hover:text-[#A0A0A0]'
+                  }`}
+                >
+                  {subTab.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Search */}
           <div className="relative">
@@ -163,11 +209,13 @@ const SourceVault: React.FC<SourceVaultProps> = ({
               draggable
               onDragStart={(e) => handleDragStart(e, source as ArticleSource, 'article')}
               className={`p-2.5 rounded-xl cursor-pointer group transition-all relative ${
-                selectedSourceIds.includes(source.id)
+                selectedSourceKeys.includes(`article-${source.id}`)
                   ? 'bg-white/10'
-                  : detailSource?.source.id === source.id
-                    ? 'bg-[#202020]'
-                    : 'hover:bg-[#1A1A1A]'
+                  : highlightedSourceKey === `article-${source.id}`
+                    ? 'bg-[#6680FF]/10 ring-1 ring-[#6680FF]/30'
+                    : detailSource?.source.id === source.id
+                      ? 'bg-[#202020]'
+                      : 'hover:bg-[#1A1A1A]'
               }`}
             >
               <div 
@@ -179,7 +227,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
               >
                 <div 
                   className={`w-4 h-4 rounded border mt-0.5 flex items-center justify-center transition-colors shrink-0 ${
-                    selectedSourceIds.includes(source.id)
+                    selectedSourceKeys.includes(`article-${source.id}`)
                       ? 'bg-[#6680FF] border-[#6680FF]'
                       : 'border-[#333333] group-hover:border-[#444444]'
                   }`}
@@ -188,11 +236,26 @@ const SourceVault: React.FC<SourceVaultProps> = ({
                     onSourceSelect(source.id, 'article');
                   }}
                 >
-                  {selectedSourceIds.includes(source.id) && (
+                  {selectedSourceKeys.includes(`article-${source.id}`) && (
                     <i className="ri-check-line text-white text-[10px]"></i>
                   )}
                 </div>
-                <i className={`${(source as ArticleSource).iconClass} text-sm text-[#666666] mt-0.5`}></i>
+                {((source as ArticleSource).imageUrl) ? (
+                  <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-[#1A1A1A]">
+                    <img 
+                      src={(source as ArticleSource).imageUrl} 
+                      alt={source.title} 
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div 
+                    className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center text-white text-[10px] font-bold"
+                    style={{ backgroundColor: (source as ArticleSource).thumbColor }}
+                  >
+                    {source.platform.charAt(0)}
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-0.5">
                     <span className="text-[10px] font-medium text-[#6680FF]">{source.platform}</span>
@@ -212,7 +275,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
               draggable
               onDragStart={(e) => handleDragStart(e, source as ImageSource, 'image')}
               className={`p-2 rounded-xl cursor-pointer group transition-all relative ${
-                selectedSourceIds.includes(source.id)
+                selectedSourceKeys.includes(`image-${source.id}`)
                   ? 'bg-white/10'
                   : detailSource?.source.id === source.id
                     ? 'bg-[#202020]'
@@ -221,7 +284,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
             >
               <div 
                 className={`absolute top-3 left-3 z-10 w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                  selectedSourceIds.includes(source.id)
+                  selectedSourceKeys.includes(`image-${source.id}`)
                     ? 'bg-[#6680FF] border-[#6680FF]'
                     : 'border-white/20 bg-black/40 group-hover:border-white/40'
                 }`}
@@ -230,7 +293,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
                   onSourceSelect(source.id, 'image');
                 }}
               >
-                {selectedSourceIds.includes(source.id) && (
+                {selectedSourceKeys.includes(`image-${source.id}`) && (
                   <i className="ri-check-line text-white text-[10px]"></i>
                 )}
               </div>
@@ -257,7 +320,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
               draggable
               onDragStart={(e) => handleDragStart(e, source as VideoSource, 'video')}
               className={`p-2 rounded-xl cursor-pointer group transition-all relative ${
-                selectedSourceIds.includes(source.id)
+                selectedSourceKeys.includes(`video-${source.id}`)
                   ? 'bg-white/10'
                   : detailSource?.source.id === source.id
                     ? 'bg-[#202020]'
@@ -266,7 +329,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
             >
               <div 
                 className={`absolute top-3 left-3 z-10 w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                  selectedSourceIds.includes(source.id)
+                  selectedSourceKeys.includes(`video-${source.id}`)
                     ? 'bg-[#6680FF] border-[#6680FF]'
                     : 'border-white/20 bg-black/40 group-hover:border-white/40'
                 }`}
@@ -275,7 +338,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
                   onSourceSelect(source.id, 'video');
                 }}
               >
-                {selectedSourceIds.includes(source.id) && (
+                {selectedSourceKeys.includes(`video-${source.id}`) && (
                   <i className="ri-check-line text-white text-[10px]"></i>
                 )}
               </div>
@@ -299,57 +362,93 @@ const SourceVault: React.FC<SourceVaultProps> = ({
             </div>
           ))}
 
-          {activeTab === 'data' && currentSources.map(source => (
-            <div
-              key={source.id}
-              draggable
-              onDragStart={(e) => handleDragStart(e, source as DataSource, 'data')}
-              className={`p-2.5 rounded-xl cursor-pointer group transition-all relative ${
-                selectedSourceIds.includes(source.id)
-                  ? 'bg-white/10'
-                  : detailSource?.source.id === source.id
-                    ? 'bg-[#202020]'
-                    : 'hover:bg-[#1A1A1A]'
-              }`}
-            >
-              <div 
-                className="flex items-start gap-2.5"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDetailSource({ source: source as DataSource, type: 'data' });
-                }}
+          {activeTab === 'data' && currentSources.map(source => {
+            const gameSource = source as GameDataSource;
+            const playerSource = source as PlayerDataSource;
+            const teamSource = source as TeamDataSource;
+            const isGame = dataSubTab === 'game';
+            const isPlayer = dataSubTab === 'player';
+            const isTeam = dataSubTab === 'team';
+
+            // 获取正确的图标类名
+            const iconClass = isGame ? 'ri-basketball-line' : isPlayer ? 'ri-user-line' : 'ri-team-line';
+
+            return (
+              <div
+                key={`${source.id}-${dataSubTab}`}
+                draggable
+                onDragStart={(e) => handleDragStart(e, source as DataSource, 'data')}
+                className={`p-2.5 rounded-xl cursor-pointer group transition-all relative ${
+                  selectedSourceKeys.includes(`data-${source.id}`)
+                    ? 'bg-white/10'
+                    : detailSource?.source.id === source.id
+                      ? 'bg-[#202020]'
+                      : 'hover:bg-[#1A1A1A]'
+                }`}
               >
-                <div 
-                  className={`w-4 h-4 rounded border mt-0.5 flex items-center justify-center transition-colors shrink-0 ${
-                    selectedSourceIds.includes(source.id)
-                      ? 'bg-[#6680FF] border-[#6680FF]'
-                      : 'border-[#333333] group-hover:border-[#444444]'
-                  }`}
+                <div
+                  className="flex items-start gap-2.5"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onSourceSelect(source.id, 'data');
+                    setDetailSource({ source: source as DataSource, type: 'data' });
                   }}
                 >
-                  {selectedSourceIds.includes(source.id) && (
-                    <i className="ri-check-line text-white text-[10px]"></i>
-                  )}
-                </div>
-                <i className={`${(source as DataSource).iconClass} text-sm text-[#666666] mt-0.5`}></i>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="text-[10px] font-medium text-[#6680FF]">{(source as DataSource).platform}</span>
-                    <span className="text-[9px] text-[#666666]">{source.time}</span>
+                  <div
+                    className={`w-4 h-4 rounded border mt-0.5 flex items-center justify-center transition-colors shrink-0 ${
+                      selectedSourceKeys.includes(`data-${source.id}`)
+                        ? 'bg-[#6680FF] border-[#6680FF]'
+                        : 'border-[#333333] group-hover:border-[#444444]'
+                    }`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSourceSelect(source.id, 'data');
+                    }}
+                  >
+                    {selectedSourceKeys.includes(`data-${source.id}`) && (
+                      <i className="ri-check-line text-white text-[10px]"></i>
+                    )}
                   </div>
-                  <h3 className="text-[11px] text-[#A0A0A0] line-clamp-2 leading-snug group-hover:text-white transition-colors">
-                    {source.title}
-                  </h3>
-                  <div className="text-[9px] text-[#666666] mt-1">
-                    {(source as DataSource).category}
+                  <i className={`${iconClass} text-sm text-[#666666] mt-0.5`}></i>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between mb-0.5">
+                      <span className="text-[10px] font-medium text-[#6680FF]">{source.platform}</span>
+                      <span className="text-[9px] text-[#666666]">{source.time}</span>
+                    </div>
+                    <h3 className="text-[11px] text-[#A0A0A0] line-clamp-2 leading-snug group-hover:text-white transition-colors">
+                      {source.title}
+                    </h3>
+                    {/* 根据子类型显示不同信息 */}
+                    {isGame && (
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-[10px] text-white font-medium">{gameSource.homeScore}</span>
+                        <span className="text-[9px] text-[#666666]">-</span>
+                        <span className="text-[10px] text-white font-medium">{gameSource.visitorScore}</span>
+                        <span className="text-[9px] text-[#666666] ml-1">{gameSource.season}</span>
+                      </div>
+                    )}
+                    {isPlayer && (
+                      <div className="flex items-center gap-1.5 mt-1">
+                        {playerSource.position && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#6680FF]/20 text-[#6680FF]">{playerSource.position}</span>
+                        )}
+                        {playerSource.jerseyNum && (
+                          <span className="text-[9px] text-[#666666]">#{playerSource.jerseyNum}</span>
+                        )}
+                      </div>
+                    )}
+                    {isTeam && (
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#1A1A1A] text-[#A0A0A0]">{teamSource.abbr}</span>
+                        {teamSource.conference && (
+                          <span className="text-[9px] text-[#666666]">{teamSource.conference}</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {currentSources.length === 0 && (
             <div className="text-center py-8 text-[#666666] text-xs">
@@ -366,7 +465,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
           type={detailSource.type}
           onClose={() => setDetailSource(null)}
           onSelect={handleDetailSelect}
-          isSelected={selectedSourceIds.includes(detailSource.source.id)}
+          isSelected={selectedSourceKeys.includes(`${detailSource.type}-${detailSource.source.id}`)}
         />
       )}
     </div>

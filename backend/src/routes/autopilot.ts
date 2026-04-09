@@ -1,0 +1,73 @@
+import express, { Request, Response } from 'express';
+import { discoverTopics, getTopics, queueTopic, processTopic, processAllPending } from '../services/autopilot';
+
+const router = express.Router();
+
+// Discover topics from recent sources
+router.get('/discover', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 5;
+    const topics = await discoverTopics(limit);
+    res.json({ topics });
+  } catch (error) {
+    console.error('Topic discovery error:', error);
+    res.status(500).json({ error: 'Failed to discover topics' });
+  }
+});
+
+// Get all topics
+router.get('/', (req: Request, res: Response) => {
+  const topics = getTopics();
+  res.json({ topics });
+});
+
+// Queue a new topic
+router.post('/queue', (req: Request, res: Response) => {
+  try {
+    const { title, description, sourceIds, agent, outputType } = req.body;
+
+    if (!sourceIds || sourceIds.length === 0) {
+      return res.status(400).json({ error: 'sourceIds are required' });
+    }
+
+    const topic = queueTopic({
+      title: title || '自动选题',
+      description: description || '',
+      sourceIds,
+      agent: agent || 'analyst',
+      outputType: outputType || 'article',
+    });
+
+    res.json({ topic });
+  } catch (error) {
+    console.error('Topic queue error:', error);
+    res.status(500).json({ error: 'Failed to queue topic' });
+  }
+});
+
+// Process a single topic
+router.post('/process/:id', async (req: Request, res: Response) => {
+  try {
+    const topic = await processTopic(req.params.id);
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found or not pending' });
+    }
+    res.json({ topic });
+  } catch (error) {
+    console.error('Topic process error:', error);
+    res.status(500).json({ error: 'Failed to process topic' });
+  }
+});
+
+// Process all pending topics
+router.post('/process-all', async (req: Request, res: Response) => {
+  try {
+    const results = await processAllPending();
+    res.json({ processed: results.length, topics: results });
+  } catch (error) {
+    console.error('Process all error:', error);
+    res.status(500).json({ error: 'Failed to process topics' });
+  }
+});
+
+export default router;

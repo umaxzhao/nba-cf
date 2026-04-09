@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArticleSource, ImageSource, VideoSource, DataSource } from '../../types';
+import { ArticleSource, ImageSource, VideoSource, DataSource, GameDataSource, PlayerDataSource, TeamDataSource } from '../../types';
 
 interface SourceDetailProps {
   source: ArticleSource | ImageSource | VideoSource | DataSource;
@@ -25,6 +25,17 @@ const SourceDetail: React.FC<SourceDetailProps> = ({
       case 'video':
         return { icon: 'ri-video-line', label: '视频' };
       case 'data':
+        const dataSource = source as DataSource;
+        if ('subType' in dataSource) {
+          switch (dataSource.subType) {
+            case 'game':
+              return { icon: 'ri-basketball-line', label: '比赛数据' };
+            case 'player':
+              return { icon: 'ri-user-line', label: '球员数据' };
+            case 'team':
+              return { icon: 'ri-team-line', label: '球队数据' };
+          }
+        }
         return { icon: 'ri-bar-chart-box-line', label: '数据' };
     }
   };
@@ -69,6 +80,13 @@ const SourceDetail: React.FC<SourceDetailProps> = ({
             {source.title}
           </h1>
 
+          {/* Article Cover - 16:9 */}
+          {type === 'article' && 'imageUrl' in source && (source as ArticleSource).imageUrl && (
+            <div className="aspect-video rounded-xl overflow-hidden bg-[#1A1A1A]">
+              <img src={(source as ArticleSource).imageUrl} alt={source.title} className="w-full h-full object-cover" />
+            </div>
+          )}
+
           {/* Author */}
           {'author' in source && (
             <div className="flex items-center gap-2 text-xs">
@@ -79,9 +97,9 @@ const SourceDetail: React.FC<SourceDetailProps> = ({
 
           {/* Content */}
           {'content' in source && (
-            <p className="text-[13px] text-[#A0A0A0] leading-relaxed">
+            <div className="text-[13px] text-[#A0A0A0] leading-relaxed whitespace-pre-line">
               {source.content}
-            </p>
+            </div>
           )}
 
           {/* Image */}
@@ -124,25 +142,99 @@ const SourceDetail: React.FC<SourceDetailProps> = ({
             </div>
           )}
 
-          {/* Data Metrics */}
-          {type === 'data' && 'metrics' in source && (
-            <div className="grid grid-cols-2 gap-3 pb-4">
-              {source.metrics.map((metric, idx) => (
-                <div key={idx} className="p-3 bg-[#1A1A1A] rounded-xl">
-                  <div className="text-[10px] text-[#666666] mb-1">{metric.label}</div>
-                  <div className="text-sm font-medium text-white">{metric.value}</div>
-                </div>
-              ))}
-            </div>
-          )}
+          {/* Data Details - 根据数据类型显示不同信息 */}
+          {type === 'data' && (() => {
+            const dataSource = source as DataSource;
+            if (!('subType' in dataSource)) return null;
 
-          {/* Category */}
-          {'category' in source && (
-            <div className="flex items-center gap-2 text-xs pb-4">
-              <i className="ri-folder-line text-[#666666]"></i>
-              <span className="text-[#A0A0A0]">{source.category}</span>
-            </div>
-          )}
+            switch (dataSource.subType) {
+              case 'game':
+                const gameSource = dataSource as GameDataSource;
+                return (
+                  <div className="space-y-3 pb-4">
+                    <div className="flex items-center justify-between p-3 bg-[#1A1A1A] rounded-xl">
+                      <div className="text-center">
+                        <div className="text-[10px] text-[#666666] mb-1">{gameSource.homeTeam}</div>
+                        <div className="text-lg font-bold text-white">{gameSource.homeScore}</div>
+                      </div>
+                      <div className="text-[#666666]">VS</div>
+                      <div className="text-center">
+                        <div className="text-[10px] text-[#666666] mb-1">{gameSource.visitorTeam}</div>
+                        <div className="text-lg font-bold text-white">{gameSource.visitorScore}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <i className="ri-calendar-line text-[#666666]"></i>
+                      <span className="text-[#A0A0A0]">{gameSource.gameDate}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <i className="ri-basketball-line text-[#666666]"></i>
+                      <span className="text-[#A0A0A0]">{gameSource.season}</span>
+                    </div>
+                  </div>
+                );
+              case 'player':
+                const playerSource = dataSource as PlayerDataSource;
+                return (
+                  <div className="space-y-3 pb-4">
+                    {playerSource.headUrl && (
+                      <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#1A1A1A] mx-auto">
+                        <img src={playerSource.headUrl} alt={playerSource.playerName} className="w-full h-full object-cover" />
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 text-xs">
+                      <i className="ri-user-line text-[#666666]"></i>
+                      <span className="text-[#A0A0A0]">{playerSource.playerNameCn || playerSource.playerName}</span>
+                    </div>
+                    {playerSource.position && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <i className="ri-map-pin-line text-[#666666]"></i>
+                        <span className="px-2 py-1 bg-[#6680FF]/20 text-[#6680FF] rounded-lg text-[10px]">{playerSource.position}</span>
+                      </div>
+                    )}
+                    {playerSource.jerseyNum && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <i className="ri-shirt-line text-[#666666]"></i>
+                        <span className="text-[#A0A0A0]">#{playerSource.jerseyNum}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              case 'team':
+                const teamSource = dataSource as TeamDataSource;
+                return (
+                  <div className="space-y-3 pb-4">
+                    {teamSource.logoUrl && (
+                      <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#1A1A1A] mx-auto">
+                        <img src={teamSource.logoUrl} alt={teamSource.teamName} className="w-full h-full object-contain" />
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 text-xs">
+                      <i className="ri-team-line text-[#666666]"></i>
+                      <span className="text-[#A0A0A0]">{teamSource.teamNameCn || teamSource.teamName}</span>
+                    </div>
+                    {teamSource.city && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <i className="ri-map-pin-line text-[#666666]"></i>
+                        <span className="text-[#A0A0A0]">{teamSource.city}</span>
+                      </div>
+                    )}
+                    {teamSource.conference && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <i className="ri-earth-line text-[#666666]"></i>
+                        <span className="px-2 py-1 bg-[#1A1A1A] text-[#A0A0A0] rounded-lg text-[10px]">{teamSource.conference}</span>
+                      </div>
+                    )}
+                    {teamSource.starPlayer && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <i className="ri-star-line text-[#666666]"></i>
+                        <span className="text-[#A0A0A0]">{teamSource.starPlayer}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+            }
+          })()}
         </div>
       </div>
 

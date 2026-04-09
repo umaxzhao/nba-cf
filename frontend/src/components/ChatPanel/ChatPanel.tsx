@@ -1,115 +1,321 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Message, SourceType, ArticleSource, ImageSource, VideoSource, DataSource } from '../../types';
-import { chat } from '../../services/api';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { ChatMessage, SourceType, ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, AgentType, GenerativeCard, Citation } from '../../types';
+import { chatStream } from '../../services/api';
+import AgentSelector from '../AgentSelector';
+import GenerativeCardView from '../GenerativeCard';
+import CitationBadge from '../Citation';
+import PixelAvatar from '../PixelAvatar';
+import PixelWorkspace from '../PixelWorkspace';
 
 interface ChatPanelProps {
   selectedSourceCount: number;
-  selectedSourceIds: number[];
+  selectedSourceKeys: string[];
   sources: {
     articles: ArticleSource[];
     images: ImageSource[];
     videos: VideoSource[];
-    data: DataSource[];
+    data: {
+      games: GameDataSource[];
+      players: PlayerDataSource[];
+      teams: TeamDataSource[];
+    };
   };
-  onSourceSelect: (id: number, type: SourceType) => void;
+  onSourceSelect: (id: string | number, type: SourceType) => void;
+  onPushToStudio?: (card: GenerativeCard) => void;
+  onCitationHover?: (citation: Citation | null) => void;
 }
 
-const ChatPanel: React.FC<ChatPanelProps> = ({ 
-  selectedSourceCount, 
-  selectedSourceIds, 
+function parseMessageContent(rawText: string, sourceList: { id: string | number; sourceType: string; title: string }[]): { text: string; cards: GenerativeCard[]; citations: Citation[] } {
+  const cards: GenerativeCard[] = [];
+  const citations: Citation[] = [];
+
+  // Extract cards
+  const cardRegex = /```card\n([\s\S]*?)```/g;
+  let cardMatch;
+  while ((cardMatch = cardRegex.exec(rawText)) !== null) {
+    try {
+      cards.push(JSON.parse(cardMatch[1].trim()));
+    } catch { /* skip */ }
+  }
+
+  // Remove card blocks from text
+  let cleanText = rawText.replace(/```card\n[\s\S]*?```/g, '').trim();
+
+  // Extract citations [1], [2], etc. and map to actual sources
+  const citationRegex = /\[(\d+)\]/g;
+  let citeMatch;
+  const seen = new Set<number>();
+  while ((citeMatch = citationRegex.exec(cleanText)) !== null) {
+    const idx = parseInt(citeMatch[1]);
+    if (!seen.has(idx)) {
+      seen.add(idx);
+      // Map citation index to actual source (1-based index from AI response)
+      const source = sourceList[idx - 1];
+      citations.push({
+        index: idx,
+        sourceId: source?.id ?? '',
+        sourceType: (source?.sourceType ?? 'article') as SourceType,
+        text: source?.title ?? `来源 ${idx}`
+      });
+    }
+  }
+
+  return { text: cleanText, cards, citations };
+}
+
+const ChatPanel: React.FC<ChatPanelProps> = ({
+  selectedSourceCount,
+  selectedSourceKeys,
   sources,
-  onSourceSelect
+  onSourceSelect,
+  onPushToStudio,
+  onCitationHover
 }) => {
-  const [messages, setMessages] = useState<Message[]>([
-    { role: 'assistant', content: '您好！我是 NBA Bot。选择左侧资料后开始对话，我可以分析比赛数据、生成内容或回答篮球相关问题。' }
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome',
+      role: 'assistant',
+      content: '您好！我是 NBA Bot。选择左侧资料后开始对话，我可以分析比赛数据、生成内容或回答篮球相关问题。',
+      timestamp: Date.now()
+    }
   ]);
   const [inputValue, setInputValue] = useState('');
-  const [generating, setGenerating] = useState(false);
-  const [chatStyle, setChatStyle] = useState('default');
+  const [streaming, setStreaming] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
+  const [streamingCards, setStreamingCards] = useState<GenerativeCard[]>([]);
+  const [agent, setAgent] = useState<AgentType>('analyst');
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [historyDraft, setHistoryDraft] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const streamingTextRef = useRef('');
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, streamingText, streamingCards]);
 
-  // Get selected source objects
-  const selectedSourcesList = useMemo(() => {
-    const all = [
-      ...sources.articles.map(s => ({ ...s, type: 'article' as SourceType })),
-      ...sources.images.map(s => ({ ...s, type: 'image' as SourceType })),
-      ...sources.videos.map(s => ({ ...s, type: 'video' as SourceType })),
-      ...sources.data.map(s => ({ ...s, type: 'data' as SourceType })),
-    ];
-    return all.filter(s => selectedSourceIds.includes(s.id));
-  }, [sources, selectedSourceIds]);
+  const selectedSourcesList = React.useMemo(() => {
+    const allArticles = sources.articles.map(s => ({ ...s, sourceType: 'article' as const, displayType: '文章' }));
+    const allImages = sources.images.map(s => ({ ...s, sourceType: 'image' as const, displayType: '图片' }));
+    const allVideos = sources.videos.map(s => ({ ...s, sourceType: 'video' as const, displayType: '视频' }));
+    const allGames = sources.data.games.map(s => ({ ...s, sourceType: 'data' as const, displayType: '比赛' }));
+    const allPlayers = sources.data.players.map(s => ({ ...s, sourceType: 'data' as const, displayType: '球员' }));
+    const allTeams = sources.data.teams.map(s => ({ ...s, sourceType: 'data' as const, displayType: '球队' }));
 
-  const handleSend = async () => {
-    if (!inputValue.trim() || generating) return;
+    const all = [...allArticles, ...allImages, ...allVideos, ...allGames, ...allPlayers, ...allTeams];
+    return all.filter(s => selectedSourceKeys.includes(`${s.sourceType}-${s.id}`));
+  }, [sources, selectedSourceKeys]);
 
-    const userMessage = inputValue;
-    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
-    setInputValue('');
-    setGenerating(true);
-
-    try {
-      const response = await chat(userMessage, selectedSourceIds, chatStyle);
-      setMessages(prev => [...prev, { role: 'assistant', content: response.response }]);
-    } catch (error) {
-      setMessages(prev => [...prev, { role: 'assistant', content: '抱歉，连接服务器时出现错误。' }]);
-    }
-
-    setGenerating(false);
+  const agentStyleMap: Record<AgentType, string> = {
+    analyst: 'espn',
+    hupu: 'hupu',
+    creative: 'viral',
+    media: 'media'
   };
 
-  const styles = [
-    { id: 'default', label: '专业' },
-    { id: 'hupu', label: '虎扑' },
-    { id: 'espn', label: 'ESPN' },
-    { id: 'viral', label: '爆款' },
-  ];
+  const handleSend = async () => {
+    if (!inputValue.trim() || streaming) return;
 
-  const contentTypes = [
-    { id: 'article', label: '文章', icon: 'ri-file-text-line', color: '#6680FF' },
-    { id: 'poster', label: '海报', icon: 'ri-image-line', color: '#FF6B6B' },
-    { id: 'video', label: '视频', icon: 'ri-play-circle-line', color: '#4ECDC4' },
-    { id: 'podcast', label: '播客', icon: 'ri-mic-line', color: '#FFE66D' },
-  ];
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: inputValue,
+      timestamp: Date.now(),
+      agent
+    };
+    setMessages(prev => [...prev, userMessage]);
+    setHistoryIndex(-1);
+    setHistoryDraft('');
+    setInputValue('');
+    setStreaming(true);
+    setStreamingText('');
+    setStreamingCards([]);
+    streamingTextRef.current = '';
 
-  const [contentType, setContentType] = useState('article');
+    try {
+      const articleIds = selectedSourceKeys
+        .filter(k => k.startsWith('article-'))
+        .map(k => k.slice('article-'.length));
+
+      await chatStream(userMessage.content, articleIds, agentStyleMap[agent], (chunk) => {
+        setStreamingText(prev => prev + chunk);
+        streamingTextRef.current += chunk;
+      });
+
+      // Parse final message for cards and citations
+      const finalText = streamingTextRef.current;
+      const parsed = parseMessageContent(finalText, selectedSourcesList);
+      const assistantMessage: ChatMessage = {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: parsed.text || finalText,
+        cards: parsed.cards,
+        citations: parsed.citations,
+        timestamp: Date.now(),
+        agent
+      };
+      setMessages(prev => [...prev, assistantMessage]);
+      setStreamingText('');
+      setStreamingCards([]);
+    } catch (error) {
+      setMessages(prev => [...prev, {
+        id: `error-${Date.now()}`,
+        role: 'assistant',
+        content: '抱歉，连接服务器时出现错误。',
+        timestamp: Date.now()
+      }]);
+      setStreamingText('');
+    }
+
+    setStreaming(false);
+  };
+
+  const handlePushToStudio = useCallback((card: GenerativeCard) => {
+    onPushToStudio?.(card);
+  }, [onPushToStudio]);
+
+  const renderMessageContent = (msg: ChatMessage) => {
+    const parts: React.ReactNode[] = [];
+
+    if (msg.role === 'user') {
+      parts.push(<span key="text">{msg.content}</span>);
+    } else {
+      // Render text with citation badges using ReactMarkdown
+      const citationRegex = /\[(\d+)\]/g;
+      const citationIndices: { index: number; matchIndex: number; length: number }[] = [];
+      let match;
+
+      while ((match = citationRegex.exec(msg.content)) !== null) {
+        citationIndices.push({
+          index: parseInt(match[1]),
+          matchIndex: match.index,
+          length: match[0].length
+        });
+      }
+
+      const MarkdownContent = () => (
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+          {msg.content}
+        </ReactMarkdown>
+      );
+
+      // Render citations as floating badges near their positions
+      const citationBadges = citationIndices.map((cite) => {
+        const citation = msg.citations?.find(c => c.index === cite.index);
+        return (
+          <span
+            key={`cite-${cite.matchIndex}`}
+            className="inline-flex ml-0.5 align-top"
+          >
+            <CitationBadge
+              citation={citation || { index: cite.index, sourceId: '', sourceType: 'article' as const, text: '' }}
+              onHover={onCitationHover}
+            />
+          </span>
+        );
+      });
+
+      parts.push(
+        <div key="markdown" className="relative">
+          <MarkdownContent />
+          {citationBadges}
+        </div>
+      );
+    }
+
+    // Render cards
+    if (msg.cards && msg.cards.length > 0) {
+      msg.cards.forEach((card, idx) => {
+        parts.push(
+          <GenerativeCardView
+            key={`card-${idx}`}
+            card={card}
+            onPushToStudio={handlePushToStudio}
+          />
+        );
+      });
+    }
+
+    return parts;
+  };
+
+  const agentColor: Record<AgentType, string> = {
+    analyst: '#6680FF',
+    hupu: '#FF6B35',
+    creative: '#A78BFA',
+    media: '#10B981'
+  };
 
   return (
     <div className="flex flex-col h-full">
+      {/* Agent Selector */}
+      <div className="px-6 py-3 border-b border-white/5">
+        <AgentSelector selectedAgent={agent} onAgentChange={setAgent} />
+      </div>
+
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+      <div className="flex-1 relative overflow-hidden">
+        {/* Pixel Workspace Background */}
+        <PixelWorkspace agentStates={[
+          { type: 'analyst', state: agent === 'analyst' ? (streaming ? 'thinking' : 'working') : 'idle' },
+          { type: 'hupu', state: agent === 'hupu' ? (streaming ? 'thinking' : 'working') : 'idle' },
+          { type: 'creative', state: agent === 'creative' ? (streaming ? 'thinking' : 'working') : 'idle' },
+          { type: 'media', state: agent === 'media' ? (streaming ? 'thinking' : 'working') : 'idle' }
+        ]} />
+
+        <div className="flex-1 overflow-y-auto p-6 custom-scrollbar relative z-20">
         <div className="max-w-2xl mx-auto space-y-5">
-          {messages.map((msg, idx) => (
-            <div key={idx} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+          {messages.map((msg) => (
+            <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
                 msg.role === 'user' ? 'bg-[#6680FF]' : 'bg-[#1A1A1A]'
               }`}>
                 {msg.role === 'user' ? (
                   <i className="ri-user-line text-white text-sm"></i>
                 ) : (
-                  <i className="ri-basketball-line text-[#A0A0A0] text-sm"></i>
+                  <PixelAvatar agentType={msg.agent ?? agent} state="idle" size={32} />
                 )}
               </div>
               <div className={`max-w-[75%] ${msg.role === 'user' ? 'text-right' : ''}`}>
+                {msg.agent && msg.role === 'assistant' && (
+                  <div className="text-[9px] text-[#666666] mb-1" style={{ color: agentColor[msg.agent] }}>
+                    {msg.agent === 'analyst' ? '数据分析师' : msg.agent === 'hupu' ? '资深球迷' : msg.agent === 'creative' ? '设计狮' : '媒体记者'}
+                  </div>
+                )}
                 <div className={`text-sm leading-relaxed ${
-                  msg.role === 'user' ? 'text-white' : 'text-[#A0A0A0]'
+                  msg.role === 'user' ? 'text-white whitespace-pre-wrap' : 'text-[#A0A0A0] markdown-body'
                 }`}>
-                  {msg.content}
+                  {renderMessageContent(msg)}
                 </div>
               </div>
             </div>
           ))}
 
-          {generating && (
+          {/* Streaming message */}
+          {(streaming && streamingText) && (
             <div className="flex gap-3">
-              <div className="w-8 h-8 rounded-xl bg-[#1A1A1A] flex items-center justify-center">
-                <i className="ri-basketball-line text-[#A0A0A0] text-sm"></i>
+              <div className="w-8 h-8 rounded-xl bg-[#1A1A1A] flex items-center justify-center overflow-hidden">
+                <PixelAvatar agentType={agent} state="thinking" size={32} />
               </div>
-              <div className="text-sm text-[#666666] flex items-center gap-2">
-                <i className="ri-loader-4-line animate-spin"></i> 思考中...
+              <div className="max-w-[75%]">
+                <div className="text-[9px] text-[#666666] mb-1" style={{ color: agentColor[agent] }}>
+                  {agent === 'analyst' ? '数据分析师' : agent === 'hupu' ? '资深球迷' : agent === 'creative' ? '设计狮' : '媒体记者'}
+                </div>
+                <div className="text-sm text-[#A0A0A0] leading-relaxed whitespace-pre-wrap">
+                  {streamingText}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {streaming && !streamingText && (
+            <div className="flex gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#1A1A1A] flex items-center justify-center overflow-hidden">
+                <PixelAvatar agentType={agent} state="thinking" size={32} />
+              </div>
+              <div className="text-sm text-[#666666] flex items-center">
+                思考中...
               </div>
             </div>
           )}
@@ -117,93 +323,73 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           <div ref={messagesEndRef} />
         </div>
       </div>
+      </div>
 
-      {/* Input Area - Fixed at Bottom */}
+      {/* Input Area */}
       <div className="border-t border-[#1A1A1A] p-4">
         <div className="max-w-2xl mx-auto">
-          {/* Selected sources tags */}
-          {selectedSourcesList.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-4">
-              {selectedSourcesList.map(source => (
-                <div
-                  key={`${source.type}-${source.id}`}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#1A1A1A] rounded-xl group transition-colors"
-                >
-                  <span className="text-[10px] text-[#666666]">{source.platform}</span>
-                  <span className="text-[10px] text-[#A0A0A0] max-w-[120px] truncate">{source.title}</span>
-                  <button
-                    onClick={() => onSourceSelect(source.id, source.type)}
-                    className="w-4 h-4 flex items-center justify-center text-[#666666] hover:text-white transition-colors"
-                  >
-                    <i className="ri-close-line text-xs"></i>
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Source count */}
           <div className="flex items-center mb-3">
             <span className="px-3 py-1.5 bg-[#1A1A1A] text-[10px] text-[#666666] rounded-xl">
               {selectedSourceCount} 个来源
             </span>
           </div>
 
-          {/* Input with integrated controls */}
           <div className="bg-[#1A1A1A] rounded-2xl p-3">
-            {/* Input - top row */}
-            <input
-              type="text"
+            <textarea
+              rows={1}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleSend()}
-              placeholder="输入问题..."
-              className="w-full bg-transparent text-sm outline-none ring-0 focus:ring-0 focus:outline-none border-0 focus:border-0 text-[#A0A0A0] placeholder:text-[#666666] mb-3"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  handleSend();
+                }
+                // Arrow up: navigate to previous user messages
+                if (e.key === 'ArrowUp' && !inputValue && historyIndex === -1) {
+                  e.preventDefault();
+                  const userMsgs = messages.filter(m => m.role === 'user');
+                  if (userMsgs.length > 0) {
+                    const lastMsg = userMsgs[userMsgs.length - 1];
+                    setHistoryIndex(userMsgs.length - 1);
+                    setHistoryDraft(inputValue);
+                    setInputValue(lastMsg.content);
+                  }
+                }
+                // Arrow up/down: navigate history
+                if (e.key === 'ArrowUp' && historyIndex > 0) {
+                  e.preventDefault();
+                  const userMsgs = messages.filter(m => m.role === 'user');
+                  const newIdx = historyIndex - 1;
+                  setHistoryIndex(newIdx);
+                  setInputValue(userMsgs[newIdx].content);
+                }
+                if (e.key === 'ArrowDown' && historyIndex >= 0) {
+                  e.preventDefault();
+                  const userMsgs = messages.filter(m => m.role === 'user');
+                  if (historyIndex < userMsgs.length - 1) {
+                    const newIdx = historyIndex + 1;
+                    setHistoryIndex(newIdx);
+                    setInputValue(userMsgs[newIdx].content);
+                  } else {
+                    setHistoryIndex(-1);
+                    setInputValue(historyDraft);
+                  }
+                }
+              }}
+              placeholder="输入问题... (Cmd+Enter 发送)"
+              className="w-full bg-transparent text-sm outline-none ring-0 focus:ring-0 focus:outline-none border-0 focus:border-0 text-[#A0A0A0] placeholder:text-[#666666] mb-3 resize-none min-h-[24px] max-h-[120px]"
+              style={{ height: 'auto' }}
+              onInput={(e) => {
+                const target = e.target as HTMLTextAreaElement;
+                target.style.height = 'auto';
+                target.style.height = Math.min(target.scrollHeight, 120) + 'px';
+              }}
             />
-            {/* Controls - bottom row */}
             <div className="flex items-center justify-between">
-              {/* Left: Content type + Style */}
-              <div className="flex items-center gap-3">
-                {/* Content type dropdown with icon */}
-                <div className="relative">
-                  <div
-                    className="flex items-center gap-1 rounded-xl px-2.5 py-1.5"
-                    style={{ backgroundColor: `${contentTypes.find(t => t.id === contentType)?.color}20` }}
-                  >
-                    <i className={`${contentTypes.find(t => t.id === contentType)?.icon} text-sm`} style={{ color: contentTypes.find(t => t.id === contentType)?.color }}></i>
-                    <select
-                      value={contentType}
-                      onChange={(e) => setContentType(e.target.value)}
-                      className="appearance-none bg-transparent text-[11px] text-[#A0A0A0] cursor-pointer outline-none pr-3"
-                    >
-                      {contentTypes.map(t => (
-                        <option key={t.id} value={t.id}>{t.label}</option>
-                      ))}
-                    </select>
-                    <i className="ri-arrow-down-s-line text-[#666666] text-xs absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                  </div>
-                </div>
-                {/* Style selector */}
-                <div className="flex bg-[#141414] rounded-xl p-0.5">
-                  {styles.map(s => (
-                    <button
-                      key={s.id}
-                      onClick={() => setChatStyle(s.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${
-                        chatStyle === s.id
-                          ? 'bg-white text-[#0A0A0A]'
-                          : 'text-[#666666] hover:text-[#A0A0A0]'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {/* Right: Send button */}
+              <AgentSelector selectedAgent={agent} onAgentChange={setAgent} />
               <button
                 onClick={handleSend}
-                disabled={generating || !inputValue.trim()}
+                disabled={streaming || !inputValue.trim()}
                 className="w-9 h-9 bg-white rounded-full flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95 shrink-0"
               >
                 <i className="ri-arrow-up-line text-[#0A0A0A] text-lg font-bold"></i>

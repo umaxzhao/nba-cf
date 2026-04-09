@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import TopNav from './components/Sidebar';
 import SourceVault from './components/SourceVault';
 import ChatPanel from './components/ChatPanel';
 import WorkflowCanvas from './components/WorkflowCanvas';
 import StudioPanel from './components/StudioPanel';
-import { ArticleSource, ImageSource, VideoSource, DataSource, SourceType, Output } from './types';
-import { generateArticle } from './services/api';
+import AutopilotPanel from './components/AutopilotPanel';
+import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask } from './types';
+import { generateArticle, generatePoster } from './services/api';
 import './styles.css';
 
 interface WorkflowNode {
@@ -13,7 +14,7 @@ interface WorkflowNode {
   type: string;
   position: { x: number; y: number };
   data: {
-    source?: ArticleSource | ImageSource | VideoSource | DataSource;
+    source?: ArticleSource | ImageSource | VideoSource | GameDataSource | PlayerDataSource | TeamDataSource;
     sourceType?: SourceType;
     title?: string;
     style?: string;
@@ -29,17 +30,26 @@ const App: React.FC = () => {
     articles: ArticleSource[];
     images: ImageSource[];
     videos: VideoSource[];
-    data: DataSource[];
+    data: {
+      games: GameDataSource[];
+      players: PlayerDataSource[];
+      teams: TeamDataSource[];
+    };
   }>({
     articles: [],
     images: [],
     videos: [],
-    data: []
+    data: {
+      games: [],
+      players: [],
+      teams: [],
+    }
   });
-  const [selectedSourceIds, setSelectedSourceIds] = useState<number[]>([]);
+  const [selectedSourceKeys, setSelectedSourceKeys] = useState<string[]>([]);
   const [nodes, setNodes] = useState<WorkflowNode[]>([]);
   const [outputs, setOutputs] = useState<Output[]>([]);
   const [generating, setGenerating] = useState(false);
+  const [highlightedSourceId, setHighlightedSourceId] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/api/sources')
@@ -49,15 +59,16 @@ const App: React.FC = () => {
           articles: data.articles || [],
           images: data.images || [],
           videos: data.videos || [],
-          data: data.data || []
+          data: data.data || { games: [], players: [], teams: [] }
         });
       })
       .catch(err => console.error('Failed to load sources:', err));
   }, []);
 
-  const handleSourceSelect = useCallback((id: number, _type: SourceType) => {
-    setSelectedSourceIds(prev =>
-      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+  const handleSourceSelect = useCallback((id: string | number, type: SourceType) => {
+    const key = `${type}-${id}`;
+    setSelectedSourceKeys(prev =>
+      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
     );
   }, []);
 
@@ -89,12 +100,15 @@ const App: React.FC = () => {
     type: 'article' | 'poster' | 'video' | 'podcast',
     config: { style?: string; team?: string; voiceStyle?: string; duration?: string }
   ) => {
-    if (selectedSourceIds.length === 0) return;
+    if (selectedSourceKeys.length === 0) return;
 
     setGenerating(true);
     try {
       if (type === 'article') {
-        const article = await generateArticle(selectedSourceIds, config.style || 'default');
+        const articleIds = selectedSourceKeys
+          .filter(k => k.startsWith('article-'))
+          .map(k => k.split('-')[1]);
+        const article = await generateArticle(articleIds, config.style || 'default');
 
         const position = {
           x: 400 + Math.random() * 100,
@@ -113,18 +127,32 @@ const App: React.FC = () => {
         const newOutput: Output = {
           id: Date.now(),
           title: article.title,
-          sources: `${selectedSourceIds.length} 个来源`,
+          sources: `${selectedSourceKeys.length} 个来源`,
           time: '刚刚',
           type: 'article',
           content: article.content
         };
 
         setOutputs(prev => [newOutput, ...prev]);
+      } else if (type === 'poster') {
+        const platform = config.style || 'xiaohongshu';
+        const posterData = await generatePoster(platform, 'NBA 热点海报', '基于最新赛事资讯自动生成', []);
+
+        const newOutput: Output = {
+          id: Date.now(),
+          title: `${platform} 海报`,
+          sources: `${selectedSourceKeys.length} 个来源`,
+          time: '刚刚',
+          type: 'poster',
+          url: posterData?.poster
+        };
+
+        setOutputs(prev => [newOutput, ...prev]);
       } else {
         const newOutput: Output = {
           id: Date.now(),
-          title: `${type === 'poster' ? '海报' : type === 'video' ? '视频' : '播客'} - 功能开发中`,
-          sources: `${selectedSourceIds.length} 个来源`,
+          title: `${type === 'video' ? '视频' : '播客'} - 功能开发中`,
+          sources: `${selectedSourceKeys.length} 个来源`,
           time: '刚刚',
           type
         };
@@ -136,23 +164,88 @@ const App: React.FC = () => {
     }
 
     setGenerating(false);
-  }, [selectedSourceIds, nodes.length]);
+  }, [selectedSourceKeys, nodes.length]);
+
+  // Push card from chat to Studio
+  const handlePushToStudio = useCallback((card: GenerativeCard) => {
+    const task: StudioTask = {
+      id: Date.now(),
+      title: card.title,
+      type: 'card',
+      sources: '从对话推送',
+      time: '刚刚',
+      card
+    };
+
+    const newOutput: Output = {
+      id: task.id,
+      title: card.title,
+      sources: '从对话推送',
+      time: '刚刚',
+      type: 'article'
+    };
+
+    setOutputs(prev => [newOutput, ...prev]);
+  }, []);
+
+  // Citation hover -> highlight source in SourceVault
+  const handleCitationHover = useCallback((citation: Citation | null) => {
+    if (citation && citation.sourceId) {
+      setHighlightedSourceId(`${citation.sourceType}-${citation.sourceId}`);
+    } else {
+      setHighlightedSourceId(null);
+    }
+  }, []);
+
+  const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; result?: { content: string } }) => {
+    if (topic.status === 'completed' && topic.result) {
+      const newOutput: Output = {
+        id: parseInt(topic.id.split('-')[1] || Date.now().toString()),
+        title: topic.title,
+        sources: '自动化生成',
+        time: '刚刚',
+        type: 'article',
+        content: topic.result.content
+      };
+      setOutputs(prev => [newOutput, ...prev]);
+    }
+  }, []);
+
+  const selectedSourcesList = useMemo(() => {
+    const allArticles = sources.articles.map(s => ({ ...s, sourceType: 'article' as const, displayType: '文章' }));
+    const allImages = sources.images.map(s => ({ ...s, sourceType: 'image' as const, displayType: '图片' }));
+    const allVideos = sources.videos.map(s => ({ ...s, sourceType: 'video' as const, displayType: '视频' }));
+    const allGames = sources.data.games.map(s => ({ ...s, sourceType: 'data' as const, displayType: '比赛' }));
+    const allPlayers = sources.data.players.map(s => ({ ...s, sourceType: 'data' as const, displayType: '球员' }));
+    const allTeams = sources.data.teams.map(s => ({ ...s, sourceType: 'data' as const, displayType: '球队' }));
+
+    const all = [...allArticles, ...allImages, ...allVideos, ...allGames, ...allPlayers, ...allTeams];
+    return all.filter(s => selectedSourceKeys.includes(`${s.sourceType}-${s.id}`));
+  }, [sources, selectedSourceKeys]);
 
   const renderAutomationPage = () => (
-    <div className="flex-1 flex items-center justify-center bg-[#0A0A0A] p-6">
-      <div className="bg-[#141414] rounded-2xl p-8 text-center max-w-md">
-        <div className="w-14 h-14 mx-auto mb-5 rounded-xl bg-[#1A1A1A] flex items-center justify-center">
-          <i className="ri-robot-2-line text-2xl text-[#6680FF]"></i>
-        </div>
-        <h2 className="text-lg font-semibold text-white mb-2">自动化任务</h2>
-        <p className="text-[#666666] text-sm leading-relaxed mb-4">
-          设置自动触发的工作流，当数据事件发生时自动执行内容生成和发布。
-        </p>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#1A1A1A] rounded-lg text-xs text-[#666666]">
-          <i className="ri-time-line"></i>
-          此功能即将上线
-        </div>
+    <div className="flex-1 flex gap-3 p-3 overflow-hidden">
+      {/* Left Panel - Source Vault */}
+      <SourceVault
+        sources={sources}
+        selectedSourceKeys={selectedSourceKeys}
+        highlightedSourceKey={highlightedSourceId || undefined}
+        onSourceSelect={handleSourceSelect}
+        onSourceDrag={handleSourceDrag}
+      />
+
+      {/* Center Panel - Autopilot */}
+      <div className="flex-1 flex flex-col min-w-0 bg-[#141414] rounded-2xl overflow-hidden border border-white/10">
+        <AutopilotPanel onTopicGenerated={handleTopicGenerated} />
       </div>
+
+      {/* Right Panel - Studio */}
+      <StudioPanel
+        selectedSourceCount={selectedSourceKeys.length}
+        onGenerate={handleGenerate}
+        outputs={outputs}
+        generating={generating}
+      />
     </div>
   );
 
@@ -161,7 +254,8 @@ const App: React.FC = () => {
       {/* Left Panel - Source Vault */}
       <SourceVault
         sources={sources}
-        selectedSourceIds={selectedSourceIds}
+        selectedSourceKeys={selectedSourceKeys}
+        highlightedSourceKey={highlightedSourceId || undefined}
         onSourceSelect={handleSourceSelect}
         onSourceDrag={handleSourceDrag}
       />
@@ -196,14 +290,47 @@ const App: React.FC = () => {
           </button>
         </header>
 
+        {/* Contextual Source Bar */}
+        {selectedSourceKeys.length > 0 && (
+          <div className="px-6 py-3 border-t border-white/5">
+            <div className="flex flex-wrap gap-2">
+              {selectedSourcesList.map(source => (
+                <div
+                  key={`${source.sourceType}-${source.id}`}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#1A1A1A] rounded-xl group transition-all hover:bg-[#202020] border border-white/5"
+                >
+                  <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-medium ${
+                    source.sourceType === 'data' ? 'bg-[#6680FF]/10 text-[#6680FF]' : 'bg-[#333333] text-[#A0A0A0]'
+                  }`}>
+                    {source.displayType}
+                  </span>
+                  <span className="text-[10px] text-[#A0A0A0] max-w-[150px] truncate">
+                    {source.sourceType === 'article' || source.sourceType === 'image' || source.sourceType === 'video'
+                      ? `${source.platform}: ${source.title}`
+                      : source.title}
+                  </span>
+                  <button
+                    onClick={() => handleSourceSelect(source.id, source.sourceType)}
+                    className="w-4 h-4 flex items-center justify-center text-[#666666] hover:text-white transition-colors ml-0.5"
+                  >
+                    <i className="ri-close-line text-xs"></i>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Content */}
         <div className="flex-1 overflow-hidden">
           {centerMode === 'chat' ? (
             <ChatPanel
-              selectedSourceCount={selectedSourceIds.length}
-              selectedSourceIds={selectedSourceIds}
+              selectedSourceCount={selectedSourceKeys.length}
+              selectedSourceKeys={selectedSourceKeys}
               sources={sources}
               onSourceSelect={handleSourceSelect}
+              onPushToStudio={handlePushToStudio}
+              onCitationHover={handleCitationHover}
             />
           ) : (
             <WorkflowCanvas onNodeClick={(node) => console.log('Node:', node)} />
@@ -213,7 +340,7 @@ const App: React.FC = () => {
 
       {/* Right Panel - Studio */}
       <StudioPanel
-        selectedSourceCount={selectedSourceIds.length}
+        selectedSourceCount={selectedSourceKeys.length}
         onGenerate={handleGenerate}
         outputs={outputs}
         generating={generating}
