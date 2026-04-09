@@ -36,16 +36,19 @@ const typeConfig: Record<string, { icon: string; label: string }> = {
 const InsightEngine: React.FC<InsightEngineProps> = ({ onSelectInsight }) => {
   const [insights, setInsights] = useState<Insight[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
   const [filter, setFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
 
   const fetchInsights = async () => {
     setLoading(true);
+    setError(false);
     try {
       const res = await fetch('/api/insights');
+      if (!res.ok) throw new Error('fetch failed');
       const data = await res.json();
       setInsights(data.insights || []);
     } catch {
-      // ignore
+      setError(true);
     }
     setLoading(false);
   };
@@ -115,6 +118,17 @@ const InsightEngine: React.FC<InsightEngineProps> = ({ onSelectInsight }) => {
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <i className="ri-loader-4-line animate-spin text-[#F59E0B] text-xl"></i>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-12 gap-2">
+            <i className="ri-wifi-off-line text-2xl text-[#444]"></i>
+            <p className="text-[11px] text-[#666666]">洞察数据加载失败</p>
+            <button
+              onClick={fetchInsights}
+              className="text-[10px] text-[#F59E0B] hover:underline"
+            >
+              重试
+            </button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-12">

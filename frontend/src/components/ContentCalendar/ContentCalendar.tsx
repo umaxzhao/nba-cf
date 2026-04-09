@@ -40,18 +40,21 @@ interface ContentCalendarProps {
 const ContentCalendar: React.FC<ContentCalendarProps> = ({ onDayClick }) => {
   const [calendar, setCalendar] = useState<CalendarMonth | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
   const [year, setYear] = useState(new Date().getFullYear());
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [selectedDay, setSelectedDay] = useState<CalendarDay | null>(null);
 
   const fetchCalendar = async (y: number, m: number) => {
     setLoading(true);
+    setError(false);
     try {
       const res = await fetch(`/api/calendar?year=${y}&month=${m}`);
+      if (!res.ok) throw new Error('fetch failed');
       const data = await res.json();
       setCalendar(data);
     } catch {
-      // ignore
+      setError(true);
     }
     setLoading(false);
   };
@@ -134,7 +137,18 @@ const ContentCalendar: React.FC<ContentCalendarProps> = ({ onDayClick }) => {
 
       {/* Calendar Grid */}
       <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
-        {loading ? (
+        {error ? (
+          <div className="flex flex-col items-center justify-center h-full gap-2 text-center">
+            <i className="ri-wifi-off-line text-2xl text-[#444]"></i>
+            <p className="text-[11px] text-[#666666]">日历加载失败</p>
+            <button
+              onClick={() => fetchCalendar(year, month)}
+              className="text-[10px] text-[#6680FF] hover:underline"
+            >
+              重试
+            </button>
+          </div>
+        ) : loading ? (
           <div className="flex items-center justify-center h-full">
             <i className="ri-loader-4-line animate-spin text-[#6680FF] text-xl"></i>
           </div>

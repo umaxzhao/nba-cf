@@ -191,39 +191,90 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
                 )}
 
                 {topic.result && topic.status === 'completed' && (
-                  <div className="mt-2 p-1.5 bg-black/40 rounded-lg border border-white/5">
-                    {topic.result.posterDataUrl ? (
-                      <div>
-                        <div className="text-[9px] text-[#FF6B35] flex items-center gap-1 mb-1">
-                          <i className="ri-image-line"></i> 海报已生成
-                        </div>
+                  <div className="mt-3 overflow-hidden rounded-xl bg-black/40 border border-white/5 group/content">
+                    {topic.outputType === 'poster' && topic.result.posterDataUrl ? (
+                      <div className="relative">
                         <img
                           src={topic.result.posterDataUrl}
-                          alt="海报预览"
-                          className="w-full rounded-lg max-h-24 object-cover"
+                          alt="Poster"
+                          className="w-full h-auto object-cover max-h-48"
                         />
+                        <div className="absolute top-2 right-2 opacity-0 group-hover/content:opacity-100 transition-opacity">
+                          {!topic.publishedAt && onPublish && (
+                            <button
+                              onClick={() => onPublish(topic.id)}
+                              className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:bg-[#E8E8E8] shadow-lg active:scale-90 transition-all"
+                              title="一键发布"
+                            >
+                              <i className="ri-send-plane-fill text-sm"></i>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : topic.outputType === 'article' ? (
+                      <div className="relative">
+                        <div className="aspect-video bg-[#1A1A1A] flex items-center justify-center overflow-hidden">
+                          {topic.result.coverUrl ? (
+                            <img src={topic.result.coverUrl} className="w-full h-full object-cover" alt="Article Cover" />
+                          ) : (
+                            <i className="ri-article-line text-4xl text-white/5"></i>
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent p-3 flex flex-col justify-end">
+                            <h4 className="text-[11px] font-bold text-white line-clamp-2 leading-tight">
+                              {topic.title}
+                            </h4>
+                          </div>
+                        </div>
+                        <div className="absolute top-2 right-2 opacity-0 group-hover/content:opacity-100 transition-opacity">
+                          {!topic.publishedAt && onPublish && (
+                            <button
+                              onClick={() => onPublish(topic.id)}
+                              className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:bg-[#E8E8E8] shadow-lg active:scale-90 transition-all"
+                            >
+                              <i className="ri-send-plane-fill text-sm"></i>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : topic.outputType === 'podcast' ? (
+                      <div className="flex p-2 items-center gap-3">
+                        <div className="w-14 h-14 rounded-lg bg-[#222] shrink-0 overflow-hidden relative group/play">
+                          {topic.result.coverUrl ? (
+                            <img src={topic.result.coverUrl} className="w-full h-full object-cover" alt="Podcast Cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center bg-[#222]">
+                              <i className="ri-mic-line text-white/20"></i>
+                            </div>
+                          )}
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/40 group-hover/play:bg-black/60 transition-all cursor-pointer">
+                            <i className="ri-play-mini-fill text-white text-xl"></i>
+                          </div>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-[10px] font-bold text-white line-clamp-1 truncate">{topic.title}</h4>
+                          <p className="text-[8px] text-[#666] mt-0.5">Ready to stream</p>
+                        </div>
+                        {!topic.publishedAt && onPublish && (
+                          <button
+                            onClick={() => onPublish(topic.id)}
+                            className="w-7 h-7 rounded-lg bg-white/5 text-white/40 flex items-center justify-center hover:bg-white/10 hover:text-white transition-all active:scale-90"
+                          >
+                            <i className="ri-send-plane-line text-sm"></i>
+                          </button>
+                        )}
                       </div>
                     ) : (
-                      <div className="text-[9px] text-[#10B981] flex items-center gap-1">
-                        <i className="ri-article-line"></i> 文章已生成
+                      <div className="p-3">
+                        <h4 className="text-[11px] font-bold text-white">{topic.title}</h4>
+                        <div className="mt-2 text-[9px] text-[#A0A0A0]">{topic.result.summary || 'Generation complete'}</div>
                       </div>
                     )}
                   </div>
                 )}
 
-                {topic.status === 'completed' && !topic.publishedAt && onPublish && (
-                  <button
-                    onClick={() => onPublish(topic.id)}
-                    className="mt-2 w-full py-1.5 bg-[#10B981] rounded-lg text-[9px] text-white font-medium hover:bg-[#0D9668] transition-all flex items-center justify-center gap-1"
-                  >
-                    <i className="ri-upload-cloud-2-line text-xs"></i>
-                    一键发布
-                  </button>
-                )}
-
                 {topic.publishedAt && (
-                  <div className="mt-2 text-[9px] text-[#10B981] flex items-center gap-1">
-                    <i className="ri-check-double-line"></i> 已发布
+                  <div className="mt-2 px-1 text-[8px] text-[#10B981] flex items-center gap-1 font-medium tracking-tight uppercase">
+                    <i className="ri-check-double-line"></i> Published Successfully
                   </div>
                 )}
               </div>

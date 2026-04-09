@@ -417,12 +417,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       {/* Input Area */}
       <div className="border-t border-[#1A1A1A] p-4">
         <div className="max-w-2xl mx-auto">
-          <div className="flex items-center mb-3">
-            <span className="px-3 py-1.5 bg-[#1A1A1A] text-[10px] text-[#666666] rounded-xl">
-              {selectedSourceCount} 个来源
-            </span>
-          </div>
-
           <div className="bg-[#1A1A1A] rounded-2xl p-3">
             <textarea
               rows={1}
@@ -433,7 +427,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                   e.preventDefault();
                   handleSend();
                 }
-                // Arrow up: navigate to previous user messages
                 if (e.key === 'ArrowUp' && !inputValue && historyIndex === -1) {
                   e.preventDefault();
                   const userMsgs = messages.filter(m => m.role === 'user');
@@ -444,7 +437,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                     setInputValue(lastMsg.content);
                   }
                 }
-                // Arrow up/down: navigate history
                 if (e.key === 'ArrowUp' && historyIndex > 0) {
                   e.preventDefault();
                   const userMsgs = messages.filter(m => m.role === 'user');
@@ -465,7 +457,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                   }
                 }
               }}
-              placeholder="输入问题... (Cmd+Enter 发送)"
+              placeholder={contentType === 'chat' ? '输入问题... (Cmd+Enter 发送)' : `生成${CONTENT_TYPES.find(c => c.value === contentType)?.label}... (Cmd+Enter 发送)`}
               className="w-full bg-transparent text-sm outline-none ring-0 focus:ring-0 focus:outline-none border-0 focus:border-0 text-[#A0A0A0] placeholder:text-[#666666] mb-3 resize-none min-h-[24px] max-h-[120px]"
               style={{ height: 'auto' }}
               onInput={(e) => {
@@ -474,30 +466,62 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                 target.style.height = Math.min(target.scrollHeight, 120) + 'px';
               }}
             />
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1">
+            <div className="flex items-center justify-between gap-2">
+              {/* Left: content type icon-buttons */}
+              <div className="flex items-center gap-0.5">
                 {CONTENT_TYPES.map(ct => (
                   <button
                     key={ct.value}
                     onClick={() => setContentType(ct.value)}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-all ${
+                    title={ct.label}
+                    className={`relative group w-7 h-7 flex items-center justify-center rounded-lg transition-all ${
                       contentType === ct.value
                         ? 'bg-white text-[#0A0A0A]'
-                        : 'text-[#666666] hover:text-[#A0A0A0]'
+                        : 'text-[#555555] hover:text-[#A0A0A0] hover:bg-white/5'
                     }`}
                   >
                     <i className={`${ct.icon} text-xs`}></i>
-                    {ct.label}
+                    {/* Tooltip */}
+                    <span className="absolute -top-7 left-1/2 -translate-x-1/2 bg-[#2A2A2A] text-white text-[9px] px-1.5 py-0.5 rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none border border-white/10">
+                      {ct.label}
+                    </span>
                   </button>
                 ))}
+
+                {/* Divider */}
+                <div className="w-px h-4 bg-white/10 mx-1" />
+
+                {/* Source count badge */}
+                <span className="text-[10px] text-[#555555] px-1">
+                  {selectedSourceCount > 0
+                    ? <span className="text-[#6680FF]">{selectedSourceCount} 来源</span>
+                    : '无来源'
+                  }
+                </span>
               </div>
-              <button
-                onClick={handleSend}
-                disabled={streaming || !inputValue.trim()}
-                className="w-9 h-9 bg-white rounded-full flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95 shrink-0"
-              >
-                <i className="ri-arrow-up-line text-[#0A0A0A] text-lg font-bold"></i>
-              </button>
+
+              {/* Right: clear + send */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {messages.length > 1 && (
+                  <button
+                    onClick={() => {
+                      setMessages([WELCOME_MSG]);
+                      localStorage.removeItem(STORAGE_KEY);
+                    }}
+                    title="清除对话"
+                    className="w-7 h-7 flex items-center justify-center rounded-lg text-[#444444] hover:text-[#A0A0A0] hover:bg-white/5 transition-all"
+                  >
+                    <i className="ri-delete-bin-line text-xs"></i>
+                  </button>
+                )}
+                <button
+                  onClick={handleSend}
+                  disabled={streaming || !inputValue.trim()}
+                  className="w-8 h-8 bg-white rounded-full flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
+                >
+                  <i className="ri-arrow-up-line text-[#0A0A0A] text-base font-bold"></i>
+                </button>
+              </div>
             </div>
           </div>
         </div>
