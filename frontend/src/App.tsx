@@ -9,6 +9,7 @@ import AutopilotPanel from './components/AutopilotPanel';
 import AgentVault from './components/AgentVault';
 import TaskPanel from './components/TaskPanel';
 import ContentCalendar from './components/ContentCalendar/ContentCalendar';
+import InsightEngine from './components/InsightEngine/InsightEngine';
 import AgentDetailPanel from './components/AgentDetailPanel/AgentDetailPanel';
 import ToastContainer, { ToastItem } from './components/Toast/Toast';
 import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask, Topic } from './types';
@@ -83,7 +84,7 @@ const App: React.FC = () => {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [autopilotLoading, setAutopilotLoading] = useState(false);
   const [autopilotProcessing, setAutopilotProcessing] = useState(false);
-  const [rightPanelView, setRightPanelView] = useState<'tasks' | 'calendar'>('tasks');
+  const [rightPanelView, setRightPanelView] = useState<'tasks' | 'calendar' | 'insights'>('tasks');
 
   useEffect(() => {
     fetch('/api/sources')
@@ -549,6 +550,16 @@ const App: React.FC = () => {
               >
                 <i className="ri-calendar-line mr-1"></i>日历
               </button>
+              <button
+                onClick={() => setRightPanelView('insights')}
+                className={`flex-1 py-2 text-[10px] font-medium transition-all ${
+                  rightPanelView === 'insights'
+                    ? 'text-[#F59E0B] border-b-2 border-[#F59E0B]'
+                    : 'text-[#666666] hover:text-white'
+                }`}
+              >
+                <i className="ri-lightbulb-flash-line mr-1"></i>洞察
+              </button>
             </div>
             <div className="flex-1 overflow-hidden">
               {rightPanelView === 'tasks' ? (
@@ -562,8 +573,10 @@ const App: React.FC = () => {
                   onQueueTopic={handleQueueTopic}
                   onPublish={handlePublish}
                 />
-              ) : (
+              ) : rightPanelView === 'calendar' ? (
                 <ContentCalendar />
+              ) : (
+                <InsightEngine />
               )}
             </div>
           </>
