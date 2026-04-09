@@ -3,11 +3,25 @@ import { discoverTopics, getTopics, queueTopic, processTopic, processAllPending 
 
 const router = express.Router();
 
-// Discover topics from recent sources
+// Discover topics and save them to DB
 router.get('/discover', async (req: Request, res: Response) => {
   try {
     const limit = parseInt(req.query.limit as string) || 5;
-    const topics = await discoverTopics(limit);
+    const candidates = await discoverTopics(limit);
+    
+    // Save each discovered topic to the database
+    const topics = [];
+    for (const cand of candidates) {
+      const saved = await queueTopic({
+        title: cand.title,
+        description: cand.description,
+        sourceIds: cand.sourceIds,
+        agent: cand.agent as any,
+        outputType: cand.outputType as any,
+      });
+      topics.push(saved);
+    }
+    
     res.json({ topics });
   } catch (error) {
     console.error('Topic discovery error:', error);
