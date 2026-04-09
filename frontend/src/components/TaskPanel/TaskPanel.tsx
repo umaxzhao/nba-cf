@@ -211,7 +211,7 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
                   </div>
                 )}
 
-                {topic.status === 'completed' && !topic.result?.publishedAt && onPublish && (
+                {topic.status === 'completed' && !topic.publishedAt && onPublish && (
                   <button
                     onClick={() => onPublish(topic.id)}
                     className="mt-2 w-full py-1.5 bg-[#10B981] rounded-lg text-[9px] text-white font-medium hover:bg-[#0D9668] transition-all flex items-center justify-center gap-1"
@@ -221,7 +221,7 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
                   </button>
                 )}
 
-                {topic.result?.publishedAt && (
+                {topic.publishedAt && (
                   <div className="mt-2 text-[9px] text-[#10B981] flex items-center gap-1">
                     <i className="ri-check-double-line"></i> 已发布
                   </div>

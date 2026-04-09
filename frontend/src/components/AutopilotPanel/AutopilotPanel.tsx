@@ -2,13 +2,16 @@ import React, { useState } from 'react';
 import AgentCanvas from '../AgentCanvas';
 import AgentSoulEditor from '../AgentSoulEditor';
 
-const AutopilotPanel: React.FC = () => {
-  const [editingAgent, setEditingAgent] = useState<string | null>(null);
+interface AutopilotPanelProps {
+  onSelectAgent: (agentId: string) => void;
+}
+
+const AutopilotPanel: React.FC<AutopilotPanelProps> = ({ onSelectAgent }) => {
 
   return (
     <div className="flex flex-col h-full relative overflow-hidden bg-[#141414]">
       {/* Agent Canvas - agents walking around */}
-      <AgentCanvas onAgentClick={(agentId) => setEditingAgent(agentId)} />
+      <AgentCanvas onAgentClick={onSelectAgent} />
 
       {/* Foreground Header Overlay */}
       <div className="absolute top-0 left-0 right-0 z-20 p-6 pointer-events-none">
@@ -23,13 +26,6 @@ const AutopilotPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Soul Editor Modal */}
-      {editingAgent && (
-        <AgentSoulEditor
-          agentId={editingAgent}
-          onClose={() => setEditingAgent(null)}
-        />
-      )}
     </div>
   );
 };

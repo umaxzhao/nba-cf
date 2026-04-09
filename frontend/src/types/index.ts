@@ -220,6 +220,7 @@ export interface Topic {
   agent: string;
   outputType: string;
   createdAt: string;
+  publishedAt?: string;
   result?: {
     title: string;
     content: string;

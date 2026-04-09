@@ -12,10 +12,11 @@ const AGENT_TO_DAEMON: Record<string, string> = {
 
 interface AgentVaultProps {
   agentStates: { type: string; state: string }[];
+  selectedAgentId: string | null;
+  onSelectAgent: (agentId: string | null) => void;
 }
 
-const AgentVault: React.FC<AgentVaultProps> = ({ agentStates }) => {
-  const [editingAgent, setEditingAgent] = useState<string | null>(null);
+const AgentVault: React.FC<AgentVaultProps> = ({ agentStates, selectedAgentId, onSelectAgent }) => {
   const [tasksCompleted, setTasksCompleted] = useState<Record<string, number>>({});
 
   // Fetch agent positions for tasksCompleted count
@@ -59,15 +60,17 @@ const AgentVault: React.FC<AgentVaultProps> = ({ agentStates }) => {
           const stateInfo = agentStates.find(s => s.type === agent.id);
           const isWorking = stateInfo?.state !== 'idle';
           const completed = getDaemonState(agent.id);
-          const daemonId = AGENT_TO_DAEMON[agentId];
+          const daemonId = AGENT_TO_DAEMON[agent.id];
 
           return (
             <div
               key={agent.id}
-              onClick={() => setEditingAgent(AGENT_TO_DAEMON[agent.id])}
+              onClick={() => onSelectAgent(daemonId)}
               className={`p-4 rounded-2xl border transition-all cursor-pointer ${
-                isWorking
-                  ? 'bg-white/5 border-white/10'
+                selectedAgentId === daemonId
+                  ? 'bg-[#6680FF]/10 border-[#6680FF]/50 ring-1 ring-[#6680FF]/20'
+                  : isWorking
+                  ? 'bg-white/5 border-white/10 hover:border-white/20'
                   : 'bg-[#1A1A1A]/40 border-transparent hover:border-white/5 hover:bg-white/[0.03]'
               }`}
             >
@@ -119,13 +122,6 @@ const AgentVault: React.FC<AgentVaultProps> = ({ agentStates }) => {
         </p>
       </div>
 
-      {/* Soul Editor Modal */}
-      {editingAgent && (
-        <AgentSoulEditor
-          agentId={editingAgent}
-          onClose={() => setEditingAgent(null)}
-        />
-      )}
     </aside>
   );
 };
