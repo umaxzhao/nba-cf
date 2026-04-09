@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
 import AgentCanvas from '../AgentCanvas';
-import AgentSoulEditor from '../AgentSoulEditor';
 
 interface AutopilotPanelProps {
   onSelectAgent: (agentId: string) => void;

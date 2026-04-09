@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { AGENTS } from '../../constants/agents';
-import AgentSoulEditor from '../AgentSoulEditor';
 
 // Mapping from agent vault IDs to daemon agent IDs
 const AGENT_TO_DAEMON: Record<string, string> = {

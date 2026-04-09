@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ContentCalendar from '../ContentCalendar/ContentCalendar';
 
-global.fetch = vi.fn();
+(globalThis as any).fetch = vi.fn();
 
 const mockCalendar = {
   year: 2026,
@@ -42,7 +42,7 @@ describe('ContentCalendar', () => {
   });
 
   it('renders calendar header with month/year', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(mockCalendar),
     });
@@ -55,7 +55,7 @@ describe('ContentCalendar', () => {
   });
 
   it('shows loading state initially', () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockImplementation(
       () => new Promise(() => {}) // never resolves
     );
 
@@ -65,7 +65,7 @@ describe('ContentCalendar', () => {
   });
 
   it('shows error state on fetch failure', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network error'));
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network error'));
 
     render(<ContentCalendar />);
 
@@ -76,7 +76,7 @@ describe('ContentCalendar', () => {
   });
 
   it('navigates to previous month', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ ...mockCalendar, month: 3 }),
     });
@@ -90,7 +90,7 @@ describe('ContentCalendar', () => {
   });
 
   it('navigates to next month', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ ...mockCalendar, month: 5 }),
     });
@@ -105,7 +105,7 @@ describe('ContentCalendar', () => {
   });
 
   it('displays game indicators for days with games', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(mockCalendar),
     });
@@ -120,7 +120,7 @@ describe('ContentCalendar', () => {
   });
 
   it('shows content coverage stats', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(mockCalendar),
     });
@@ -135,7 +135,7 @@ describe('ContentCalendar', () => {
   });
 
   it('calls onDayClick when a day is clicked', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(mockCalendar),
     });

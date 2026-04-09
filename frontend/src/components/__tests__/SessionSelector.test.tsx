@@ -22,7 +22,7 @@ const mockSessions = [
   },
 ];
 
-global.fetch = vi.fn();
+(globalThis as any).fetch = vi.fn();
 
 describe('SessionSelector', () => {
   beforeEach(() => {
@@ -45,7 +45,7 @@ describe('SessionSelector', () => {
   });
 
   it('shows session count badge when sessions exist', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       json: () => Promise.resolve({ sessions: mockSessions }),
     });
 
@@ -70,7 +70,7 @@ describe('SessionSelector', () => {
   });
 
   it('shows empty state when no sessions', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       json: () => Promise.resolve({ sessions: [] }),
     });
 
@@ -94,7 +94,7 @@ describe('SessionSelector', () => {
   });
 
   it('calls onNewSession when new session button clicked', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       json: () => Promise.resolve({ sessions: [] }),
     });
 
@@ -120,7 +120,7 @@ describe('SessionSelector', () => {
   });
 
   it('highlights current session', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       json: () => Promise.resolve({ sessions: mockSessions }),
     });
 
@@ -141,7 +141,7 @@ describe('SessionSelector', () => {
   });
 
   it('displays agent label for sessions', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       json: () => Promise.resolve({ sessions: mockSessions }),
     });
 

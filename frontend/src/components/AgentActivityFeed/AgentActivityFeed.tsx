@@ -87,8 +87,8 @@ const AgentActivityFeed: React.FC<AgentActivityFeedProps> = ({ maxItems = 10 }) 
             <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
             <span style={{ color }} className="font-medium shrink-0">{label}</span>
             <span className="shrink-0">{actionLabel}</span>
-            {activity.details?.title && (
-              <span className="text-[#666666] truncate max-w-[100px]">{activity.details.title as string}</span>
+            {(activity.details as any)?.title && (
+              <span className="text-[#666666] truncate max-w-[100px]">{(activity.details as any).title}</span>
             )}
             <span className="ml-auto text-[#444444] shrink-0 group-hover:text-[#666666] transition-colors">
               {getTimeAgo(activity.createdAt)}

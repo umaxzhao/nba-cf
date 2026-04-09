@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import InsightEngine from '../InsightEngine/InsightEngine';
 
-global.fetch = vi.fn();
+(globalThis as any).fetch = vi.fn();
 
 const mockInsights = [
   {
@@ -61,7 +61,7 @@ describe('InsightEngine', () => {
   });
 
   it('renders insight cards', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ insights: mockInsights }),
     });
@@ -75,7 +75,7 @@ describe('InsightEngine', () => {
   });
 
   it('shows empty state when no insights', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ insights: [] }),
     });
@@ -88,7 +88,7 @@ describe('InsightEngine', () => {
   });
 
   it('shows error state on fetch failure', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network error'));
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network error'));
 
     render(<InsightEngine />);
 
@@ -99,7 +99,7 @@ describe('InsightEngine', () => {
   });
 
   it('filters by high priority', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ insights: mockInsights }),
     });
@@ -124,7 +124,7 @@ describe('InsightEngine', () => {
   });
 
   it('displays severity badges', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ insights: mockInsights }),
     });
@@ -138,7 +138,7 @@ describe('InsightEngine', () => {
   });
 
   it('displays insight type labels', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ insights: mockInsights }),
     });
@@ -151,7 +151,7 @@ describe('InsightEngine', () => {
   });
 
   it('allows refreshing insights', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>)
+    ((globalThis as any).fetch as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce({
         ok: true,
         json: () => Promise.resolve({ insights: [] }),

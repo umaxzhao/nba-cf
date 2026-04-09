@@ -449,6 +449,14 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
                           onClick={(e) => e.stopPropagation()}
                         />
                       )}
+                      {output.type === 'video' && output.url && (
+                        <video
+                          src={output.url}
+                          controls
+                          className="mt-2 w-full rounded-lg bg-black"
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      )}
                       {output.type === 'podcast' && !output.url && output.content && (
                         <button
                           onClick={(e) => {

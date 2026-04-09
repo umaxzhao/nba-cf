@@ -38,8 +38,8 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
 }) => {
   const [showQueueForm, setShowQueueForm] = useState(false);
   const [queueTitle, setQueueTitle] = useState('');
-  const [queueOutputType, setQueueOutputType] = useState<'article' | 'poster'>('article');
-  const [queueAgent, setQueueAgent] = useState<'analyst' | 'hupu' | 'creative'>('analyst');
+  const [queueOutputType, setQueueOutputType] = useState<'article' | 'poster' | 'video' | 'podcast'>('article');
+  const [queueAgent, setQueueAgent] = useState<'analyst' | 'hupu' | 'creative' | 'media'>('analyst');
   return (
     <aside className="w-[320px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden shrink-0 border border-white/10">
       <div className="p-4 border-b border-white/5 flex items-center justify-between">
@@ -85,10 +85,12 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
             className="w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-[11px] text-white outline-none placeholder:text-[#666666] border border-white/5"
           />
           <div className="text-[9px] text-[#666666]">输出类型</div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-4 gap-1.5">
             {[
               { id: 'article' as const, label: '文章', icon: 'ri-article-line' },
               { id: 'poster' as const, label: '海报', icon: 'ri-image-line' },
+              { id: 'video' as const, label: '视频', icon: 'ri-video-line' },
+              { id: 'podcast' as const, label: '播客', icon: 'ri-mic-line' },
             ].map(t => (
               <button
                 key={t.id}
@@ -105,11 +107,12 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
             ))}
           </div>
           <div className="text-[9px] text-[#666666]">Agent 角色</div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-4 gap-1.5">
             {[
               { id: 'analyst' as const, label: '分析师', color: '#6680FF' },
               { id: 'hupu' as const, label: '虎扑', color: '#FF6B35' },
               { id: 'creative' as const, label: '创意', color: '#A78BFA' },
+              { id: 'media' as const, label: '媒体', color: '#10B981' },
             ].map(a => (
               <button
                 key={a.id}
@@ -214,8 +217,8 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
                     ) : topic.outputType === 'article' ? (
                       <div className="relative">
                         <div className="aspect-video bg-[#1A1A1A] flex items-center justify-center overflow-hidden">
-                          {topic.result.coverUrl ? (
-                            <img src={topic.result.coverUrl} className="w-full h-full object-cover" alt="Article Cover" />
+                          {(topic.result as any)?.coverUrl ? (
+                            <img src={(topic.result as any).coverUrl} className="w-full h-full object-cover" alt="Article Cover" />
                           ) : (
                             <i className="ri-article-line text-4xl text-white/5"></i>
                           )}
@@ -239,8 +242,8 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
                     ) : topic.outputType === 'podcast' ? (
                       <div className="flex p-2 items-center gap-3">
                         <div className="w-14 h-14 rounded-lg bg-[#222] shrink-0 overflow-hidden relative group/play">
-                          {topic.result.coverUrl ? (
-                            <img src={topic.result.coverUrl} className="w-full h-full object-cover" alt="Podcast Cover" />
+                          {(topic.result as any)?.coverUrl ? (
+                            <img src={(topic.result as any).coverUrl} className="w-full h-full object-cover" alt="Podcast Cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center bg-[#222]">
                               <i className="ri-mic-line text-white/20"></i>
@@ -266,7 +269,7 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
                     ) : (
                       <div className="p-3">
                         <h4 className="text-[11px] font-bold text-white">{topic.title}</h4>
-                        <div className="mt-2 text-[9px] text-[#A0A0A0]">{topic.result.summary || 'Generation complete'}</div>
+                        <div className="mt-2 text-[9px] text-[#A0A0A0]">{(topic.result as any)?.summary || 'Generation complete'}</div>
                       </div>
                     )}
                   </div>
