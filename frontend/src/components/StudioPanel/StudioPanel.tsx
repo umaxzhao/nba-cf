@@ -184,10 +184,9 @@ const GeneratorModal: React.FC<GeneratorModalProps> = ({
           <button
             onClick={handleGenerate}
             disabled={generating || selectedSourceCount === 0}
-            className="px-10 py-4 bg-[#6680FF] hover:bg-[#7A94FF] active:scale-95 disabled:opacity-50 disabled:scale-100 rounded-full text-white font-semibold transition-all shadow-[0_8px_20px_rgba(102,128,255,0.3)] flex items-center gap-2"
+            className="px-10 py-4 bg-white hover:bg-[#E8E8E8] active:scale-95 disabled:opacity-50 disabled:scale-100 rounded-full text-[#0A0A0A] font-semibold transition-all flex items-center gap-2"
           >
             {generating ? '正在构思...' : '生成'}
-            <i className="ri-magic-line text-lg"></i>
           </button>
         </div>
       </div>
@@ -256,15 +255,10 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   }, [editingOutput]);
 
   const generators = [
-    { id: 'audio', title: '音频概览', icon: 'ri-waveform-line', color: '#8B8BAE', bgColor: 'rgba(139, 139, 174, 0.15)' },
-    { id: 'slides', title: '演示文稿', icon: 'ri-window-line', color: '#9B9B7A', bgColor: 'rgba(155, 155, 122, 0.15)' },
-    { id: 'video_overview', title: '视频概览', icon: 'ri-movie-line', color: '#7A9B8F', bgColor: 'rgba(122, 155, 143, 0.15)' },
-    { id: 'mindmap', title: '思维导图', icon: 'ri-mind-map', color: '#9B7A7A', bgColor: 'rgba(155, 122, 122, 0.15)' },
-    { id: 'report', title: '报告', icon: 'ri-file-list-3-line', color: '#8B9B7A', bgColor: 'rgba(139, 155, 122, 0.15)' },
-    { id: 'flashcards', title: '闪卡', icon: 'ri-pages-line', color: '#9B7A8B', bgColor: 'rgba(155, 122, 139, 0.15)' },
-    { id: 'quiz', title: '测验', icon: 'ri-questionnaire-line', color: '#7A8B9B', bgColor: 'rgba(122, 139, 155, 0.15)' },
-    { id: 'infographic', title: '信息图', icon: 'ri-bar-chart-box-line', color: '#8B7A9B', bgColor: 'rgba(139, 122, 155, 0.15)' },
-    { id: 'spreadsheet', title: '数据表格', icon: 'ri-table-line', color: '#7A8B8B', bgColor: 'rgba(122, 139, 139, 0.15)' },
+    { id: 'article', title: '文章', icon: 'ri-article-line', color: '#6680FF', bgColor: 'rgba(102, 128, 255, 0.12)' },
+    { id: 'poster', title: '海报', icon: 'ri-image-line', color: '#FF6B35', bgColor: 'rgba(255, 107, 53, 0.12)' },
+    { id: 'video', title: '视频', icon: 'ri-video-line', color: '#A78BFA', bgColor: 'rgba(167, 139, 250, 0.12)' },
+    { id: 'podcast', title: '播客', icon: 'ri-mic-line', color: '#10B981', bgColor: 'rgba(16, 185, 129, 0.12)' },
   ];
 
   const getIcon = (type: string) => {
@@ -295,7 +289,7 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto px-3 pb-3 custom-scrollbar">
-          <div className="p-2 grid grid-cols-3 gap-2">
+          <div className="p-2 grid grid-cols-2 gap-2">
             {generators.map(gen => (
               <div
                 key={gen.id}

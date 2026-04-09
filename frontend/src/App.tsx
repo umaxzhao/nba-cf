@@ -124,8 +124,8 @@ const App: React.FC = () => {
   }, []);
 
   const handleGenerate = useCallback(async (
-    type: 'article' | 'poster' | 'video' | 'podcast',
-    config: { style?: string; team?: string; voiceStyle?: string; duration?: string }
+    type: string,
+    config: { style?: string; team?: string; voiceStyle?: string; duration?: string; language?: string; additionalInstructions?: string }
   ) => {
     if (selectedSourceKeys.length === 0) return;
 
@@ -176,12 +176,24 @@ const App: React.FC = () => {
 
         setOutputs(prev => [newOutput, ...prev]);
       } else {
+        const typeLabels: Record<string, string> = {
+          audio: '音频概览',
+          slides: '演示文稿',
+          video_overview: '视频概览',
+          mindmap: '思维导图',
+          report: '报告',
+          flashcards: '闪卡',
+          quiz: '测验',
+          infographic: '信息图',
+          spreadsheet: '数据表格'
+        };
+
         const newOutput: Output = {
           id: Date.now(),
-          title: `${type === 'video' ? '视频' : '播客'} - 功能开发中`,
+          title: `${typeLabels[type] || type} - 功能开发中`,
           sources: `${selectedSourceKeys.length} 个来源`,
           time: '刚刚',
-          type
+          type: type as any
         };
 
         setOutputs(prev => [newOutput, ...prev]);
@@ -233,7 +245,7 @@ const App: React.FC = () => {
   const handleRegenerate = useCallback((output: Output, config: GenerateConfig) => {
     // Remove old output, trigger new generation
     setOutputs(prev => prev.filter(o => o.id !== output.id));
-    handleGenerate(output.type as 'article' | 'poster' | 'video' | 'podcast', config);
+    handleGenerate(output.type, config);
   }, [handleGenerate]);
 
   // Citation hover -> highlight source in SourceVault

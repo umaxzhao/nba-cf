@@ -9,7 +9,9 @@ import autopilotRouter from './routes/autopilot';
 import posterRouter from './routes/poster';
 import workflowRouter from './routes/workflow';
 import seoTitlesRouter from './routes/seo-titles';
+import agentsRouter from './routes/agents';
 import { prisma } from './services/database';
+import { startAgentDaemon } from './services/agent-daemon';
 
 dotenv.config();
 
@@ -28,6 +30,7 @@ app.use('/api/autopilot', autopilotRouter);
 app.use('/api/poster', posterRouter);
 app.use('/api/workflows', workflowRouter);
 app.use('/api/seo-titles', seoTitlesRouter);
+app.use('/api/agents', agentsRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -36,6 +39,8 @@ app.get('/api/health', (req, res) => {
 
 const server = app.listen(PORT, () => {
   console.log(`NBA Bot Backend running on http://localhost:${PORT}`);
+  // Start autonomous agent daemon
+  startAgentDaemon();
 });
 
 // Graceful shutdown
