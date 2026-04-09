@@ -10,6 +10,7 @@ import posterRouter from './routes/poster';
 import workflowRouter from './routes/workflow';
 import seoTitlesRouter from './routes/seo-titles';
 import agentsRouter from './routes/agents';
+import ttsRouter from './routes/tts';
 import { prisma } from './services/database';
 import { startAgentDaemon } from './services/agent-daemon';
 
@@ -31,6 +32,7 @@ app.use('/api/poster', posterRouter);
 app.use('/api/workflows', workflowRouter);
 app.use('/api/seo-titles', seoTitlesRouter);
 app.use('/api/agents', agentsRouter);
+app.use('/api/tts', ttsRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
