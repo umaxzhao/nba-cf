@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ArticleSource, ImageSource, VideoSource, DataSource, SourceType, DataSubType, GameDataSource, PlayerDataSource, TeamDataSource } from '../../types';
 import SourceDetail from '../SourceDetail';
 
@@ -34,6 +34,28 @@ const SourceVault: React.FC<SourceVaultProps> = ({
     source: ArticleSource | ImageSource | VideoSource | DataSource;
     type: SourceType;
   } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // When a citation is hovered, auto-switch to the correct tab and scroll to the item
+  useEffect(() => {
+    if (!highlightedSourceKey) return;
+    const [type] = highlightedSourceKey.split('-');
+    const targetTab = type as SourceType;
+    if (targetTab !== activeTab) {
+      setActiveTab(targetTab);
+      setPlatformFilter('All');
+    }
+  }, [highlightedSourceKey]); // intentionally omit activeTab to avoid loop
+
+  useEffect(() => {
+    if (!highlightedSourceKey || !listRef.current) return;
+    // Small delay to let tab switch re-render complete
+    const t = setTimeout(() => {
+      const el = listRef.current?.querySelector(`[data-key="${highlightedSourceKey}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [highlightedSourceKey]);
 
   const tabs = [
     { id: 'article' as SourceType, label: '文章', count: sources.articles.length },
@@ -202,10 +224,11 @@ const SourceVault: React.FC<SourceVaultProps> = ({
         </div>
 
         {/* Source List */}
-        <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-1 custom-scrollbar">
+        <div ref={listRef} className="flex-1 overflow-y-auto px-3 pb-3 space-y-1 custom-scrollbar">
           {activeTab === 'article' && currentSources.map(source => (
             <div
               key={source.id}
+              data-key={`article-${source.id}`}
               draggable
               onDragStart={(e) => handleDragStart(e, source as ArticleSource, 'article')}
               className={`p-2.5 rounded-xl cursor-pointer group transition-all relative ${
@@ -272,14 +295,17 @@ const SourceVault: React.FC<SourceVaultProps> = ({
           {activeTab === 'image' && currentSources.map(source => (
             <div
               key={source.id}
+              data-key={`image-${source.id}`}
               draggable
               onDragStart={(e) => handleDragStart(e, source as ImageSource, 'image')}
               className={`p-2 rounded-xl cursor-pointer group transition-all relative ${
                 selectedSourceKeys.includes(`image-${source.id}`)
                   ? 'bg-white/10'
-                  : detailSource?.source.id === source.id
-                    ? 'bg-[#202020]'
-                    : 'hover:bg-[#1A1A1A]'
+                  : highlightedSourceKey === `image-${source.id}`
+                    ? 'bg-[#6680FF]/10 ring-1 ring-[#6680FF]/30'
+                    : detailSource?.source.id === source.id
+                      ? 'bg-[#202020]'
+                      : 'hover:bg-[#1A1A1A]'
               }`}
             >
               <div 
@@ -317,14 +343,17 @@ const SourceVault: React.FC<SourceVaultProps> = ({
           {activeTab === 'video' && currentSources.map(source => (
             <div
               key={source.id}
+              data-key={`video-${source.id}`}
               draggable
               onDragStart={(e) => handleDragStart(e, source as VideoSource, 'video')}
               className={`p-2 rounded-xl cursor-pointer group transition-all relative ${
                 selectedSourceKeys.includes(`video-${source.id}`)
                   ? 'bg-white/10'
-                  : detailSource?.source.id === source.id
-                    ? 'bg-[#202020]'
-                    : 'hover:bg-[#1A1A1A]'
+                  : highlightedSourceKey === `video-${source.id}`
+                    ? 'bg-[#6680FF]/10 ring-1 ring-[#6680FF]/30'
+                    : detailSource?.source.id === source.id
+                      ? 'bg-[#202020]'
+                      : 'hover:bg-[#1A1A1A]'
               }`}
             >
               <div 
@@ -376,14 +405,17 @@ const SourceVault: React.FC<SourceVaultProps> = ({
             return (
               <div
                 key={`${source.id}-${dataSubTab}`}
+                data-key={`data-${source.id}`}
                 draggable
                 onDragStart={(e) => handleDragStart(e, source as DataSource, 'data')}
                 className={`p-2.5 rounded-xl cursor-pointer group transition-all relative ${
                   selectedSourceKeys.includes(`data-${source.id}`)
                     ? 'bg-white/10'
-                    : detailSource?.source.id === source.id
-                      ? 'bg-[#202020]'
-                      : 'hover:bg-[#1A1A1A]'
+                    : highlightedSourceKey === `data-${source.id}`
+                      ? 'bg-[#6680FF]/10 ring-1 ring-[#6680FF]/30'
+                      : detailSource?.source.id === source.id
+                        ? 'bg-[#202020]'
+                        : 'hover:bg-[#1A1A1A]'
                 }`}
               >
                 <div

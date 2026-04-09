@@ -64,6 +64,14 @@ function parseMessageContent(rawText: string, sourceList: { id: string | number;
   return { text: cleanText, cards, citations };
 }
 
+const STORAGE_KEY = 'nba-cf-chat-messages';
+const WELCOME_MSG: ChatMessage = {
+  id: 'welcome',
+  role: 'assistant',
+  content: '您好！我是 NBA Bot。选择左侧资料后开始对话，我可以分析比赛数据、生成内容或回答篮球相关问题。',
+  timestamp: Date.now()
+};
+
 const ChatPanel: React.FC<ChatPanelProps> = ({
   selectedSourceCount,
   selectedSourceKeys,
@@ -71,14 +79,16 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   onPushToStudio,
   onCitationHover
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content: '您好！我是 NBA Bot。选择左侧资料后开始对话，我可以分析比赛数据、生成内容或回答篮球相关问题。',
-      timestamp: Date.now()
-    }
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored) as ChatMessage[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch { /* ignore */ }
+    return [WELCOME_MSG];
+  });
   const [inputValue, setInputValue] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState('');
@@ -92,6 +102,14 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingText, streamingCards]);
+
+  // Persist messages to localStorage (skip if only the welcome message)
+  useEffect(() => {
+    if (messages.length === 1 && messages[0].id === 'welcome') return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    } catch { /* quota exceeded or private mode */ }
+  }, [messages]);
 
   const selectedSourcesList = React.useMemo(() => {
     const allArticles = sources.articles.map(s => ({ ...s, sourceType: 'article' as const, displayType: '文章' }));

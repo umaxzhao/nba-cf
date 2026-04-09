@@ -45,9 +45,8 @@ router.post('/queue', async (req: Request, res: Response) => {
   try {
     const { title, description, sourceIds, agent, outputType } = req.body;
 
-    if (!sourceIds || sourceIds.length === 0) {
-      return res.status(400).json({ error: 'sourceIds are required' });
-    }
+    // sourceIds can be empty for manual tasks/ideas
+    const finalSourceIds = Array.isArray(sourceIds) ? sourceIds : [];
 
     const topic = await queueTopic({
       title: title || '自动选题',

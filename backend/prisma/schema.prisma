@@ -159,7 +159,35 @@ model Topic {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
+
   @@index([status])
   @@index([createdAt(sort: Desc)])
   @@map("topics")
+}
+
+// Agent 活动日志
+model AgentActivity {
+  id        String   @id @default(cuid())
+  agentType String   @map("agent_type") @db.VarChar(20)
+  action    String   @db.VarChar(50)
+  taskId    String?  @map("task_id") @db.VarChar(100)
+  status    String   @default("info") @db.VarChar(20)
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([agentType])
+  @@index([createdAt(sort: Desc)])
+  @@index([taskId])
+  @@map("agent_activities")
+}
+
+// Agent 记忆（存储 soul 配置和学习数据）
+model AgentMemory {
+  id        String   @id @default(cuid())
+  agentType String   @unique @map("agent_type") @db.VarChar(20)
+  data      Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("agent_memory")
 }

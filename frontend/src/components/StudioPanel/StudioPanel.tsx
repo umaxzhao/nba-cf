@@ -3,7 +3,7 @@ import { Output, GenerativeCard } from '../../types';
 
 interface StudioPanelProps {
   selectedSourceCount: number;
-  onGenerate: (type: 'article' | 'poster' | 'video' | 'podcast', config: GenerateConfig) => void;
+  onGenerate: (type: string, config: GenerateConfig) => void;
   outputs: Output[];
   generating: boolean;
   onDropCard?: (card: GenerativeCard) => void;
@@ -18,7 +18,7 @@ interface GenerateConfig {
 }
 
 interface GeneratorModalProps {
-  type: 'article' | 'poster' | 'video' | 'podcast';
+  type: string;
   title: string;
   onClose: () => void;
   onGenerate: (config: GenerateConfig) => void;
@@ -27,158 +27,169 @@ interface GeneratorModalProps {
 }
 
 const GeneratorModal: React.FC<GeneratorModalProps> = ({
-  type,
   title,
   onClose,
   onGenerate,
   generating,
   selectedSourceCount
 }) => {
-  const [articleStyle, setArticleStyle] = useState('default');
-  const [posterStyle, setPosterStyle] = useState('milestone');
-  const [videoDuration, setVideoDuration] = useState('15s');
-  const [podcastVoice, setPodcastVoice] = useState('analyst');
+  const [format, setFormat] = useState('deep_dive');
+  const [language, setLanguage] = useState('English');
+  const [duration, setDuration] = useState('default');
+  const [instructions, setInstructions] = useState('');
+
+  const formats = [
+    { id: 'deep_dive', title: '深入探究', desc: '两位主持人之间生动有趣的对话，旨在解读和关联来源中的主题' },
+    { id: 'summary', title: '摘要', desc: '简短概要，旨在帮助您快速了解来源的核心思想' },
+    { id: 'review', title: '评论', desc: '对来源的专家评价，旨在提供建设性反馈，帮助您改进内容' },
+    { id: 'debate', title: '辩论', desc: '两位主持人之间思维缜密的辩论，旨在阐明对来源的不同观点' },
+  ];
+
+  const suggestionTags = ['球迷文化解析', '产品价值分析', '用户场景模拟'];
 
   const handleGenerate = () => {
-    switch (type) {
-      case 'article':
-        onGenerate({ style: articleStyle });
-        break;
-      case 'poster':
-        onGenerate({ style: posterStyle });
-        break;
-      case 'video':
-        onGenerate({ duration: videoDuration });
-        break;
-      case 'podcast':
-        onGenerate({ voiceStyle: podcastVoice });
-        break;
-    }
+    onGenerate({
+      style: format,
+      language: language,
+      duration: duration,
+      additionalInstructions: instructions
+    });
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[100]" onClick={onClose}>
       <div
-        className="bg-[#141414] rounded-2xl p-6 w-[320px] animate-slide-up"
+        className="bg-[#0D0D0D] rounded-[32px] w-[880px] overflow-hidden border border-white/5 shadow-2xl animate-modal-zoom"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-5">
-          <h3 className="text-sm font-semibold text-white">{title}</h3>
+        {/* Header */}
+        <div className="flex items-center justify-between p-8 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#6680FF]/10 flex items-center justify-center text-[#6680FF]">
+              <i className="ri-waveform-line text-xl"></i>
+            </div>
+            <h3 className="text-xl font-medium text-white">自定义{title}</h3>
+          </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-[#666666] hover:text-white hover:bg-[#1A1A1A] transition-all"
+            className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 text-white/40 hover:text-white hover:bg-white/10 transition-all border border-white/5"
           >
-            <i className="ri-close-line text-lg"></i>
+            <i className="ri-close-line text-2xl"></i>
           </button>
         </div>
 
-        {type === 'article' && (
-          <>
-            <div className="text-[11px] text-[#666666] mb-2">文章风格</div>
-            <div className="grid grid-cols-2 gap-2 mb-5">
-              {[
-                { id: 'default', label: '专业分析' },
-                { id: 'hupu', label: '虎扑风格' },
-                { id: 'espn', label: 'ESPN深度' },
-                { id: 'viral', label: '爆款文案' },
-              ].map(s => (
-                <button
-                  key={s.id}
-                  onClick={() => setArticleStyle(s.id)}
-                  className={`py-2.5 px-3 rounded-xl text-[11px] font-medium text-left transition-all ${
-                    articleStyle === s.id
-                      ? 'bg-white text-[#0A0A0A]'
-                      : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
+        <div className="px-8 pb-8 space-y-8">
+          {/* Formats Grid */}
+          <div>
+            <div className="text-[14px] font-medium text-white/40 mb-4">格式</div>
+            <div className="grid grid-cols-4 gap-4">
+              {formats.map(f => (
+                <div
+                  key={f.id}
+                  onClick={() => setFormat(f.id)}
+                  className={`relative p-5 rounded-2xl cursor-pointer transition-all border-[1.5px] h-[160px] flex flex-col justify-between ${
+                    format === f.id
+                      ? 'bg-[#1A1C26] border-[#6680FF] shadow-[0_0_20px_rgba(102,128,255,0.15)]'
+                      : 'bg-[#141414] border-transparent hover:border-white/10'
                   }`}
                 >
-                  {s.label}
-                </button>
+                  <div>
+                    <div className="flex justify-between items-start mb-2">
+                      <div className={`text-[15px] font-medium ${format === f.id ? 'text-white' : 'text-white/60'}`}>{f.title}</div>
+                      {format === f.id && (
+                        <div className="w-5 h-5 rounded-full bg-[#6680FF] flex items-center justify-center">
+                          <i className="ri-check-line text-white text-[12px] font-bold"></i>
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-[12px] leading-[1.6] text-white/30 line-clamp-3">
+                      {f.desc}
+                    </div>
+                  </div>
+                </div>
               ))}
             </div>
-          </>
-        )}
+          </div>
 
-        {type === 'poster' && (
-          <>
-            <div className="text-[11px] text-[#666666] mb-2">发布平台</div>
-            <div className="grid grid-cols-2 gap-2 mb-5">
-              {[
-                { id: 'xiaohongshu', label: '小红书', ratio: '3:4' },
-                { id: 'x', label: 'X/Twitter', ratio: '16:9' },
-                { id: 'douyin', label: '抖音', ratio: '9:16' },
-                { id: 'weibo', label: '微博', ratio: '1:1' },
-              ].map(s => (
-                <button
-                  key={s.id}
-                  onClick={() => setPosterStyle(s.id)}
-                  className={`py-2.5 px-3 rounded-xl text-[11px] font-medium text-left transition-all ${
-                    posterStyle === s.id
-                      ? 'bg-white text-[#0A0A0A]'
-                      : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
-                  }`}
+          <div className="flex gap-12">
+            {/* Language Select */}
+            <div className="flex-1">
+              <div className="text-[14px] font-medium text-white/40 mb-3">选择语言</div>
+              <div className="relative group">
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="w-full bg-[#141414] border border-white/5 rounded-2xl px-5 py-4 text-white/80 appearance-none focus:outline-none focus:border-[#6680FF]/50 transition-all cursor-pointer"
                 >
-                  <div>{s.label}</div>
-                  <div className="text-[9px] opacity-60">{s.ratio}</div>
-                </button>
-              ))}
+                  <option>English</option>
+                  <option>中文</option>
+                  <option>日本語</option>
+                  <option>Français</option>
+                </select>
+                <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-white/20">
+                  <i className="ri-arrow-down-s-line text-xl"></i>
+                </div>
+              </div>
             </div>
-          </>
-        )}
 
-        {type === 'video' && (
-          <>
-            <div className="text-[11px] text-[#666666] mb-2">视频时长</div>
-            <div className="flex gap-2 mb-5">
-              {['15s', '30s', '60s'].map(d => (
-                <button
-                  key={d}
-                  onClick={() => setVideoDuration(d)}
-                  className={`flex-1 py-2.5 rounded-xl text-[11px] font-medium transition-all ${
-                    videoDuration === d
-                      ? 'bg-white text-[#0A0A0A]'
-                      : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
-                  }`}
-                >
-                  {d}
-                </button>
-              ))}
+            {/* Duration Segmented Control */}
+            <div className="flex-1">
+              <div className="text-[14px] font-medium text-white/40 mb-3">时长</div>
+              <div className="flex bg-[#141414] rounded-full p-1 border border-white/5 h-[62px]">
+                {['short', 'default', 'long'].map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => setDuration(d)}
+                    className={`flex-1 rounded-full text-[14px] font-medium transition-all ${
+                      duration === d
+                        ? 'bg-[#262626] text-white shadow-lg'
+                        : 'text-white/30 hover:text-white/50'
+                    }`}
+                  >
+                    {d === 'short' ? '短' : d === 'default' ? '默认' : '长'}
+                  </button>
+                ))}
+              </div>
             </div>
-          </>
-        )}
+          </div>
 
-        {type === 'podcast' && (
-          <>
-            <div className="text-[11px] text-[#666666] mb-2">配音风格</div>
-            <div className="flex gap-2 mb-5">
-              {[
-                { id: 'analyst', label: '分析师' },
-                { id: 'commentator', label: '解说员' },
-                { id: 'passionate', label: '激情' },
-              ].map(v => (
-                <button
-                  key={v.id}
-                  onClick={() => setPodcastVoice(v.id)}
-                  className={`flex-1 py-2.5 rounded-xl text-[11px] font-medium transition-all ${
-                    podcastVoice === v.id
-                      ? 'bg-white text-[#0A0A0A]'
-                      : 'bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
+          {/* AI Workspace */}
+          <div>
+            <div className="text-[14px] font-medium text-white/40 mb-4">AI 主持人在本集节目中应着重于哪些方面？</div>
+            <div className="bg-[#141414] border border-white/5 rounded-[24px] overflow-hidden focus-within:border-[#6680FF]/30 transition-all shadow-inner">
+              <textarea
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                placeholder="深入讲解虎扑梗与网络表情包的流行背景及用法。"
+                className="w-full h-[180px] bg-transparent p-6 text-white/80 placeholder:text-white/10 outline-none resize-none text-[15px] leading-relaxed"
+              ></textarea>
+              <div className="px-6 pb-6 flex flex-wrap gap-2">
+                {suggestionTags.map(tag => (
+                  <button
+                    key={tag}
+                    onClick={() => setInstructions(prev => prev + (prev ? ' ' : '') + tag)}
+                    className="px-3 py-1.5 rounded-lg border border-white/10 text-[12px] text-white/40 hover:bg-white/5 hover:text-white/60 transition-all"
+                  >
+                    + {tag}
+                  </button>
+                ))}
+              </div>
             </div>
-          </>
-        )}
+          </div>
+        </div>
 
-        <button
-          onClick={handleGenerate}
-          disabled={generating || selectedSourceCount === 0}
-          className="w-full py-3 btn-accent rounded-xl text-xs font-medium"
-        >
-          {generating ? '生成中...' : selectedSourceCount === 0 ? '请先选择来源' : '开始生成'}
-        </button>
+        {/* Footer */}
+        <div className="flex items-center justify-end p-8 pt-0">
+          <button
+            onClick={handleGenerate}
+            disabled={generating || selectedSourceCount === 0}
+            className="px-10 py-4 bg-[#6680FF] hover:bg-[#7A94FF] active:scale-95 disabled:opacity-50 disabled:scale-100 rounded-full text-white font-semibold transition-all shadow-[0_8px_20px_rgba(102,128,255,0.3)] flex items-center gap-2"
+          >
+            {generating ? '正在构思...' : '生成'}
+            <i className="ri-magic-line text-lg"></i>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -192,7 +203,7 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   onDropCard,
   onRegenerate
 }) => {
-  const [modalType, setModalType] = useState<'article' | 'poster' | 'video' | 'podcast' | null>(null);
+  const [modalType, setModalType] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [editingOutput, setEditingOutput] = useState<Output | null>(null);
   const [regenStyle, setRegenStyle] = useState('default');
@@ -245,10 +256,15 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
   }, [editingOutput]);
 
   const generators = [
-    { id: 'article' as const, title: '文章', icon: 'ri-article-line', color: '#6680FF', bgColor: 'bg-[#6680FF]/10' },
-    { id: 'poster' as const, title: '海报', icon: 'ri-image-line', color: '#FF6B35', bgColor: 'bg-[#FF6B35]/10' },
-    { id: 'video' as const, title: '视频', icon: 'ri-video-line', color: '#A78BFA', bgColor: 'bg-[#A78BFA]/10' },
-    { id: 'podcast' as const, title: '播客', icon: 'ri-mic-line', color: '#10B981', bgColor: 'bg-[#10B981]/10' },
+    { id: 'audio', title: '音频概览', icon: 'ri-waveform-line', color: '#8B8BAE', bgColor: 'rgba(139, 139, 174, 0.15)' },
+    { id: 'slides', title: '演示文稿', icon: 'ri-window-line', color: '#9B9B7A', bgColor: 'rgba(155, 155, 122, 0.15)' },
+    { id: 'video_overview', title: '视频概览', icon: 'ri-movie-line', color: '#7A9B8F', bgColor: 'rgba(122, 155, 143, 0.15)' },
+    { id: 'mindmap', title: '思维导图', icon: 'ri-mind-map', color: '#9B7A7A', bgColor: 'rgba(155, 122, 122, 0.15)' },
+    { id: 'report', title: '报告', icon: 'ri-file-list-3-line', color: '#8B9B7A', bgColor: 'rgba(139, 155, 122, 0.15)' },
+    { id: 'flashcards', title: '闪卡', icon: 'ri-pages-line', color: '#9B7A8B', bgColor: 'rgba(155, 122, 139, 0.15)' },
+    { id: 'quiz', title: '测验', icon: 'ri-questionnaire-line', color: '#7A8B9B', bgColor: 'rgba(122, 139, 155, 0.15)' },
+    { id: 'infographic', title: '信息图', icon: 'ri-bar-chart-box-line', color: '#8B7A9B', bgColor: 'rgba(139, 122, 155, 0.15)' },
+    { id: 'spreadsheet', title: '数据表格', icon: 'ri-table-line', color: '#7A8B8B', bgColor: 'rgba(122, 139, 139, 0.15)' },
   ];
 
   const getIcon = (type: string) => {
@@ -279,16 +295,22 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto px-3 pb-3 custom-scrollbar">
-          <div className="p-3 grid grid-cols-2 gap-2">
+          <div className="p-2 grid grid-cols-3 gap-2">
             {generators.map(gen => (
               <div
                 key={gen.id}
                 onClick={() => setModalType(gen.id)}
-                className={`p-4 rounded-xl cursor-pointer transition-all ${gen.bgColor} hover:bg-opacity-20`}
+                className="group relative h-[84px] rounded-2xl cursor-pointer transition-all border border-transparent hover:border-white/10 flex flex-col justify-between p-3"
+                style={{ backgroundColor: gen.bgColor }}
               >
-                <div className="flex flex-col items-center text-center gap-2">
-                  <i className={`${gen.icon} text-xl`} style={{ color: gen.color }}></i>
-                  <div className="text-[12px] font-medium" style={{ color: gen.color }}>{gen.title}</div>
+                <div className="flex justify-between items-start w-full">
+                  <i className={`${gen.icon} text-lg opacity-80`} style={{ color: gen.color }}></i>
+                  <div className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    <i className="ri-arrow-right-s-line text-sm text-white/40"></i>
+                  </div>
+                </div>
+                <div className="text-[11px] font-medium leading-tight opacity-90" style={{ color: gen.color }}>
+                  {gen.title}
                 </div>
               </div>
             ))}
@@ -334,8 +356,29 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
                           <div className="text-[11px] text-[#A0A0A0] line-clamp-1">{output.title}</div>
                           <div className="text-[9px] text-[#666666] mt-0.5">{output.time}</div>
                         </div>
+                        {output.url && (
+                          <a
+                            href={output.url}
+                            download={`${output.title}.png`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-[#2A2A2A]"
+                          >
+                            <i className="ri-download-2-line text-[#6680FF] text-xs"></i>
+                          </a>
+                        )}
                         <i className="ri-settings-3-line text-[#666666] group-hover:text-white transition-colors text-xs"></i>
                       </div>
+                      {output.content && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigator.clipboard.writeText(output.content || '');
+                          }}
+                          className="mt-2 w-full py-1 text-[9px] rounded-lg bg-[#1A1A1A] text-[#666666] hover:text-white hover:bg-[#202020] transition-colors border border-white/5"
+                        >
+                          <i className="ri-file-copy-line mr-1"></i>复制全文
+                        </button>
+                      )}
                     </div>
                   ))
                 )}
