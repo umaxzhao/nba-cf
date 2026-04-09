@@ -15,6 +15,10 @@ interface GenerateConfig {
   team?: string;
   voiceStyle?: string;
   duration?: string;
+  voiceA?: string;
+  voiceB?: string;
+  language?: string;
+  additionalInstructions?: string;
 }
 
 interface GeneratorModalProps {
@@ -27,6 +31,7 @@ interface GeneratorModalProps {
 }
 
 const GeneratorModal: React.FC<GeneratorModalProps> = ({
+  type,
   title,
   onClose,
   onGenerate,
@@ -38,6 +43,11 @@ const GeneratorModal: React.FC<GeneratorModalProps> = ({
   const [duration, setDuration] = useState('default');
   const [instructions, setInstructions] = useState('');
 
+  // Podcast-specific state
+  const [podcastFormat, _setPodcastFormat] = useState('debate');
+  const [voiceA, setVoiceA] = useState('Chelsie');
+  const [voiceB, setVoiceB] = useState('Ethan');
+
   const formats = [
     { id: 'deep_dive', title: '深入探究', desc: '两位主持人之间生动有趣的对话，旨在解读和关联来源中的主题' },
     { id: 'summary', title: '摘要', desc: '简短概要，旨在帮助您快速了解来源的核心思想' },
@@ -48,12 +58,17 @@ const GeneratorModal: React.FC<GeneratorModalProps> = ({
   const suggestionTags = ['球迷文化解析', '产品价值分析', '用户场景模拟'];
 
   const handleGenerate = () => {
-    onGenerate({
-      style: format,
+    const config: GenerateConfig = {
+      style: type === 'podcast' ? podcastFormat : format,
       language: language,
       duration: duration,
-      additionalInstructions: instructions
-    });
+      additionalInstructions: instructions,
+    };
+    if (type === 'podcast') {
+      config.voiceA = voiceA;
+      config.voiceB = voiceB;
+    }
+    onGenerate(config);
     onClose();
   };
 
@@ -153,6 +168,59 @@ const GeneratorModal: React.FC<GeneratorModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Podcast Voice Selector */}
+          {type === 'podcast' && (
+            <div>
+              <div className="text-[14px] font-medium text-white/40 mb-4">主持人声音</div>
+              <div className="flex gap-12">
+                <div className="flex-1">
+                  <div className="text-[11px] text-white/30 mb-2">主持人 A</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'Chelsie', label: 'Chelsie（女）', desc: '温暖知性' },
+                      { id: 'Cherry', label: 'Cherry（女）', desc: '活泼可爱' },
+                    ].map(v => (
+                      <button
+                        key={v.id}
+                        onClick={() => setVoiceA(v.id)}
+                        className={`py-3 px-4 rounded-xl text-[12px] transition-all border ${
+                          voiceA === v.id
+                            ? 'bg-[#6680FF]/15 border-[#6680FF] text-white'
+                            : 'bg-[#141414] border-white/5 text-[#A0A0A0] hover:text-white'
+                        }`}
+                      >
+                        <div className="font-medium">{v.label}</div>
+                        <div className="text-[9px] opacity-60">{v.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex-1">
+                  <div className="text-[11px] text-white/30 mb-2">主持人 B</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'Ethan', label: 'Ethan（男）', desc: '沉稳专业' },
+                      { id: 'Derek', label: 'Derek（男）', desc: '激情解说' },
+                    ].map(v => (
+                      <button
+                        key={v.id}
+                        onClick={() => setVoiceB(v.id)}
+                        className={`py-3 px-4 rounded-xl text-[12px] transition-all border ${
+                          voiceB === v.id
+                            ? 'bg-[#6680FF]/15 border-[#6680FF] text-white'
+                            : 'bg-[#141414] border-white/5 text-[#A0A0A0] hover:text-white'
+                        }`}
+                      >
+                        <div className="font-medium">{v.label}</div>
+                        <div className="text-[9px] opacity-60">{v.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* AI Workspace */}
           <div>
@@ -362,7 +430,7 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
                         )}
                         <i className="ri-settings-3-line text-[#666666] group-hover:text-white transition-colors text-xs"></i>
                       </div>
-                      {output.content && (
+                      {output.content && output.type !== 'podcast' && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -371,6 +439,25 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
                           className="mt-2 w-full py-1 text-[9px] rounded-lg bg-[#1A1A1A] text-[#666666] hover:text-white hover:bg-[#202020] transition-colors border border-white/5"
                         >
                           <i className="ri-file-copy-line mr-1"></i>复制全文
+                        </button>
+                      )}
+                      {output.type === 'podcast' && output.url && (
+                        <audio
+                          src={output.url}
+                          controls
+                          className="mt-2 w-full h-8 rounded-lg"
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      )}
+                      {output.type === 'podcast' && !output.url && output.content && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigator.clipboard.writeText(output.content || '');
+                          }}
+                          className="mt-2 w-full py-1 text-[9px] rounded-lg bg-[#1A1A1A] text-[#666666] hover:text-white hover:bg-[#202020] transition-colors border border-white/5"
+                        >
+                          <i className="ri-file-copy-line mr-1"></i>复制脚本
                         </button>
                       )}
                     </div>

@@ -8,6 +8,7 @@ import StudioPanel from './components/StudioPanel';
 import AutopilotPanel from './components/AutopilotPanel';
 import AgentVault from './components/AgentVault';
 import TaskPanel from './components/TaskPanel';
+import AgentDetailPanel from './components/AgentDetailPanel/AgentDetailPanel';
 import ToastContainer, { ToastItem } from './components/Toast/Toast';
 import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask, Topic } from './types';
 import { generateArticle, generatePoster } from './services/api';
@@ -18,6 +19,10 @@ interface GenerateConfig {
   team?: string;
   voiceStyle?: string;
   duration?: string;
+  voiceA?: string;
+  voiceB?: string;
+  language?: string;
+  additionalInstructions?: string;
 }
 
 interface WorkflowNode {
@@ -36,6 +41,7 @@ interface WorkflowNode {
 const App: React.FC = () => {
   const [activeNav, setActiveNav] = useState<'workspace' | 'automation'>('workspace');
   const [centerMode, setCenterMode] = useState<'chat' | 'workflow'>('chat');
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const addToast = useCallback((message: string, type: ToastItem['type'] = 'error') => {
@@ -125,7 +131,7 @@ const App: React.FC = () => {
 
   const handleGenerate = useCallback(async (
     type: string,
-    config: { style?: string; team?: string; voiceStyle?: string; duration?: string; language?: string; additionalInstructions?: string }
+    config: { style?: string; team?: string; voiceStyle?: string; duration?: string; language?: string; additionalInstructions?: string; voiceA?: string; voiceB?: string }
   ) => {
     if (selectedSourceKeys.length === 0) return;
 
@@ -175,6 +181,87 @@ const App: React.FC = () => {
         };
 
         setOutputs(prev => [newOutput, ...prev]);
+      } else if (type === 'podcast') {
+        // Generate podcast script first, then synthesize audio
+        const scriptRes = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sources: selectedSourceKeys,
+            style: config.style || 'debate',
+            type: 'podcast',
+            language: config.language || '中文',
+            duration: config.duration || 'default',
+            instructions: config.additionalInstructions || '',
+          }),
+        });
+
+        if (scriptRes.ok) {
+          const scriptData = await scriptRes.json();
+          const script = scriptData.content || '';
+
+          // Try TTS synthesis
+          try {
+            const ttsRes = await fetch('/api/tts/dialogue', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                dialogue: [{ speaker: 'A' as const, text: script }],
+                voiceA: config.voiceA || 'Chelsie',
+                voiceB: config.voiceB || 'Ethan',
+                format: 'mp3',
+              }),
+            });
+
+            if (ttsRes.ok) {
+              const ttsData = await ttsRes.json();
+              const audioUrl = ttsData.audioUrls?.[0] || '';
+
+              const newOutput: Output = {
+                id: Date.now(),
+                title: `播客 - ${config.style || '辩论'}`,
+                sources: `${selectedSourceKeys.length} 个来源`,
+                time: '刚刚',
+                type: 'podcast',
+                url: audioUrl,
+                content: script,
+              };
+
+              setOutputs(prev => [newOutput, ...prev]);
+            } else {
+              // TTS failed, still save script
+              const newOutput: Output = {
+                id: Date.now(),
+                title: `播客脚本 - ${config.style || '辩论'}`,
+                sources: `${selectedSourceKeys.length} 个来源`,
+                time: '刚刚',
+                type: 'podcast',
+                content: script,
+              };
+              setOutputs(prev => [newOutput, ...prev]);
+            }
+          } catch {
+            // TTS failed, save script only
+            const newOutput: Output = {
+              id: Date.now(),
+              title: `播客脚本 - ${config.style || '辩论'}`,
+              sources: `${selectedSourceKeys.length} 个来源`,
+              time: '刚刚',
+              type: 'podcast',
+              content: script,
+            };
+            setOutputs(prev => [newOutput, ...prev]);
+          }
+        } else {
+          const newOutput: Output = {
+            id: Date.now(),
+            title: '播客 - 功能开发中',
+            sources: `${selectedSourceKeys.length} 个来源`,
+            time: '刚刚',
+            type: 'podcast',
+          };
+          setOutputs(prev => [newOutput, ...prev]);
+        }
       } else {
         const typeLabels: Record<string, string> = {
           audio: '音频概览',
@@ -365,6 +452,22 @@ const App: React.FC = () => {
     }
   }, [handleTopicGenerated, addToast]);
 
+  // Publish a completed topic
+  const handlePublish = useCallback(async (topicId: string) => {
+    try {
+      const res = await fetch(`/api/agents/publish/${topicId}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        fetchTopics();
+        addToast('发布成功！', 'success');
+      } else {
+        addToast(data.error || '发布失败');
+      }
+    } catch {
+      addToast('发布失败，请稍后重试');
+    }
+  }, [fetchTopics, addToast]);
+
 
   useEffect(() => {
     if (activeNav === 'automation') {
@@ -402,11 +505,22 @@ const App: React.FC = () => {
   const renderAutomationPage = () => (
     <div className="flex-1 flex gap-3 p-3 overflow-hidden">
       {/* Left Panel - Agent Roles */}
-      <AgentVault agentStates={agentStates} />
+      <AgentVault 
+        agentStates={agentStates} 
+        selectedAgentId={selectedAgentId}
+        onSelectAgent={(id) => setSelectedAgentId(id)}
+      />
 
       {/* Center Panel - Autopilot Space */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#141414] rounded-2xl overflow-hidden border border-white/10">
-        <AutopilotPanel agentStates={agentStates} />
+        {selectedAgentId ? (
+          <AgentDetailPanel 
+            agentId={selectedAgentId} 
+            onClose={() => setSelectedAgentId(null)} 
+          />
+        ) : (
+          <AutopilotPanel onSelectAgent={(id) => setSelectedAgentId(id)} />
+        )}
       </div>
 
       {/* Right Panel - Task List */}
@@ -418,6 +532,7 @@ const App: React.FC = () => {
         onProcessAll={handleProcessAll}
         onProcessOne={handleProcessOne}
         onQueueTopic={handleQueueTopic}
+        onPublish={handlePublish}
       />
     </div>
   );
