@@ -1,6 +1,7 @@
-// Automated content pipeline - topic queue and generation
+// Automated content pipeline - topic queue backed by PostgreSQL
 import { prisma } from './database';
 import { getPromptTemplate } from './prompt-templates';
+import { generatePoster, platformPresets } from './poster-gen';
 
 export interface Topic {
   id: string;
@@ -18,7 +19,19 @@ export interface Topic {
   };
 }
 
-const topicQueue: Topic[] = [];
+function toTopic(row: Record<string, unknown>): Topic {
+  return {
+    id: row.id as string,
+    title: row.title as string,
+    description: (row.description as string) || '',
+    sourceIds: row.sourceIds as string[],
+    status: row.status as Topic['status'],
+    agent: row.agent as Topic['agent'],
+    outputType: (row.outputType as Topic['outputType']) || 'article',
+    createdAt: (row.createdAt as Date)?.toISOString() || new Date().toISOString(),
+    result: row.result as Topic['result'] | undefined,
+  };
+}
 
 // Auto-discover topics from recent articles
 export async function discoverTopics(limit = 5): Promise<Topic[]> {
@@ -28,7 +41,7 @@ export async function discoverTopics(limit = 5): Promise<Topic[]> {
       article_type: 'ARTICLE',
     },
     orderBy: { time: 'desc' },
-    take: limit * 3, // Get more to group into topics
+    take: limit * 3,
   });
 
   // Group articles by source/platform to create topic clusters
@@ -63,45 +76,158 @@ export async function discoverTopics(limit = 5): Promise<Topic[]> {
   return topics;
 }
 
-// Queue a topic for generation
-export function queueTopic(topic: Omit<Topic, 'id' | 'createdAt' | 'status'>): Topic {
-  const newTopic: Topic = {
-    ...topic,
-    id: `topic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    createdAt: new Date().toISOString(),
-    status: 'pending',
-  };
+// Queue a topic for generation (persisted to DB)
+export async function queueTopic(topic: Omit<Topic, 'id' | 'createdAt' | 'status'>): Promise<Topic> {
+  const id = `topic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-  topicQueue.push(newTopic);
-  return newTopic;
+  const row = await prisma.topic.create({
+    data: {
+      id,
+      title: topic.title,
+      description: topic.description,
+      sourceIds: topic.sourceIds,
+      agent: topic.agent,
+      outputType: topic.outputType,
+      status: 'pending',
+    },
+  });
+
+  return toTopic(row as unknown as Record<string, unknown>);
 }
 
-// Get all queued/completed topics
-export function getTopics(): Topic[] {
-  return [...topicQueue];
+// Get all topics from DB
+export async function getTopics(): Promise<Topic[]> {
+  const rows = await prisma.topic.findMany({
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return rows.map(r => toTopic(r as unknown as Record<string, unknown>));
+}
+
+/**
+ * Generate a poster for a topic.
+ * Uses AI to generate poster content, then renders via Canvas API.
+ */
+async function processPosterTopic(topicId: string, row: Record<string, unknown>): Promise<Topic | null> {
+  const API_KEY = process.env.DASHSCOPE_API_KEY || '';
+
+  // Fetch source content
+  const articles = await prisma.newsfeed.findMany({
+    where: { id: { in: row.sourceIds as string[] } }
+  });
+
+  const sourceContext = articles.map(a =>
+    `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`
+  ).join('\n\n');
+
+  // Generate poster content via AI
+  const prompt = `请根据以下NBA素材，生成一段适合社交媒体的短文案（100字以内），并提取2-3个数据亮点。
+请按以下JSON格式输出：
+{
+  "title": "吸引人的标题",
+  "content": "短文案内容",
+  "highlights": ["亮点1", "亮点2"]
+}
+
+素材：
+${sourceContext}`;
+
+  const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'qwen-max',
+      input: {
+        messages: [
+          { role: 'system', content: '你是NBA社交媒体编辑，擅长写简短吸引人的帖子。请严格按照JSON格式输出。' },
+          { role: 'user', content: prompt }
+        ]
+      },
+      parameters: { result_format: 'message' }
+    })
+  });
+
+  const data = await response.json();
+  const outputText = data.output?.choices?.[0]?.message?.content || '';
+
+  // Parse poster content
+  let posterContent: { title: string; content: string; highlights: string[] };
+  try {
+    const jsonMatch = outputText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      posterContent = JSON.parse(jsonMatch[0]);
+    } else {
+      posterContent = { title: row.title as string, content: outputText.slice(0, 200), highlights: [] };
+    }
+  } catch {
+    posterContent = { title: row.title as string, content: outputText.slice(0, 200), highlights: [] };
+  }
+
+  // Default to xiaohongshu platform for autopilot posters
+  const platform = 'xiaohongshu';
+  const preset = platformPresets[platform];
+
+  const posterResult = await generatePoster({
+    platform,
+    title: posterContent.title,
+    content: posterContent.content,
+    highlights: posterContent.highlights,
+    accentColor: preset.accentColor,
+    backgroundColor: preset.backgroundColor,
+  });
+
+  const result = {
+    title: posterContent.title,
+    content: posterContent.content,
+    highlights: posterContent.highlights,
+    posterDataUrl: posterResult.dataUrl,
+    posterPlatform: platform,
+  };
+
+  const updated = await prisma.topic.update({
+    where: { id: topicId },
+    data: { status: 'completed', result },
+  });
+
+  return toTopic(updated as unknown as Record<string, unknown>);
 }
 
 // Process a topic and generate content
 export async function processTopic(topicId: string): Promise<Topic | null> {
-  const topic = topicQueue.find(t => t.id === topicId);
-  if (!topic || topic.status !== 'pending') return null;
+  const row = await prisma.topic.findUnique({ where: { id: topicId } });
+  if (!row || row.status !== 'pending') return null;
 
-  topic.status = 'generating';
+  // Mark as generating
+  await prisma.topic.update({
+    where: { id: topicId },
+    data: { status: 'generating' },
+  });
 
   try {
+    const outputType = row.outputType as Topic['outputType'];
+
+    // Handle poster generation
+    if (outputType === 'poster') {
+      return await processPosterTopic(topicId, row);
+    }
+
+    // Handle article generation (default)
     const API_KEY = process.env.DASHSCOPE_API_KEY || '';
     const MODEL = 'qwen-max';
 
     // Fetch source content
     const articles = await prisma.newsfeed.findMany({
-      where: { id: { in: topic.sourceIds } }
+      where: { id: { in: row.sourceIds as string[] } }
     });
 
     const sourceContext = articles.map(a =>
       `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`
     ).join('\n\n');
 
-    const stylePrompt = getPromptTemplate(topic.agent);
+    const stylePrompt = getPromptTemplate(row.agent as string);
     const prompt = `${stylePrompt}\n\n请根据以下素材自动生成一篇NBA分析文章：\n\n${sourceContext}\n\n请按以下JSON格式输出：\n{\n  "title": "文章标题",\n  "content": "正文内容（分段，每段之间用\\n\\n分隔）",\n  "highlights": ["数据亮点1", "数据亮点2", "数据亮点3"]\n}`;
 
     const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
@@ -128,48 +254,58 @@ export async function processTopic(topicId: string): Promise<Topic | null> {
     const outputText = data.output?.choices?.[0]?.message?.content || '';
 
     // Parse JSON
+    let result: Topic['result'];
     try {
       const jsonMatch = outputText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
-        topic.result = {
-          title: parsed.title || topic.title,
+        result = {
+          title: parsed.title || row.title,
           content: parsed.content || outputText,
           highlights: parsed.highlights || []
         };
       } else {
-        topic.result = {
-          title: topic.title,
+        result = {
+          title: row.title,
           content: outputText,
           highlights: []
         };
       }
     } catch {
-      topic.result = {
-        title: topic.title,
+      result = {
+        title: row.title,
         content: outputText,
         highlights: []
       };
     }
 
-    topic.status = 'completed';
+    const updated = await prisma.topic.update({
+      where: { id: topicId },
+      data: { status: 'completed', result },
+    });
+
+    return toTopic(updated as unknown as Record<string, unknown>);
   } catch (error) {
     console.error('Topic processing error:', error);
-    topic.status = 'failed';
+    const updated = await prisma.topic.update({
+      where: { id: topicId },
+      data: { status: 'failed' },
+    });
+    return toTopic(updated as unknown as Record<string, unknown>);
   }
-
-  return topic;
 }
 
 // Auto-process all pending topics
 export async function processAllPending(): Promise<Topic[]> {
-  const results: Topic[] = [];
+  const pending = await prisma.topic.findMany({
+    where: { status: 'pending' },
+    orderBy: { createdAt: 'asc' },
+  });
 
-  for (const topic of topicQueue) {
-    if (topic.status === 'pending') {
-      const result = await processTopic(topic.id);
-      if (result) results.push(result);
-    }
+  const results: Topic[] = [];
+  for (const row of pending) {
+    const result = await processTopic(row.id);
+    if (result) results.push(result);
   }
 
   return results;

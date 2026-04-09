@@ -247,6 +247,52 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     media: '#10B981'
   };
 
+  /**
+   * Render streaming text with real-time citation badges.
+   * Parses [1], [2] markers from accumulated text and replaces
+   * them with clickable CitationBadge components.
+   */
+  const renderStreamingText = (text: string) => {
+    if (!text) return null;
+
+    const regex = /\[(\d+)\]/g;
+    const parts: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let match;
+
+    while ((match = regex.exec(text)) !== null) {
+      // Add text before the citation
+      if (match.index > lastIndex) {
+        parts.push(text.slice(lastIndex, match.index));
+      }
+
+      // Add citation badge
+      const idx = parseInt(match[1]);
+      const source = selectedSourcesList[idx - 1];
+      parts.push(
+        <CitationBadge
+          key={`stream-cite-${match.index}`}
+          citation={{
+            index: idx,
+            sourceId: source?.id?.toString() ?? '',
+            sourceType: (source?.sourceType ?? 'article') as SourceType,
+            text: source?.title ?? `来源 ${idx}`
+          }}
+          onHover={onCitationHover}
+        />
+      );
+
+      lastIndex = match.index + match[0].length;
+    }
+
+    // Add remaining text
+    if (lastIndex < text.length) {
+      parts.push(text.slice(lastIndex));
+    }
+
+    return parts;
+  };
+
   return (
     <div className="flex flex-col h-full">
       {/* Agent Selector */}
@@ -292,6 +338,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
             </div>
           ))}
 
+
           {/* Streaming message */}
           {(streaming && streamingText) && (
             <div className="flex gap-3">
@@ -302,8 +349,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                 <div className="text-[9px] text-[#666666] mb-1" style={{ color: agentColor[agent] }}>
                   {agent === 'analyst' ? '数据分析师' : agent === 'hupu' ? '资深球迷' : agent === 'creative' ? '设计狮' : '媒体记者'}
                 </div>
-                <div className="text-sm text-[#A0A0A0] leading-relaxed whitespace-pre-wrap">
-                  {streamingText}
+                <div className="text-sm text-[#A0A0A0] leading-relaxed">
+                  {renderStreamingText(streamingText)}
                 </div>
               </div>
             </div>

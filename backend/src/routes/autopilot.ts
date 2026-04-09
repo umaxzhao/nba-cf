@@ -16,13 +16,18 @@ router.get('/discover', async (req: Request, res: Response) => {
 });
 
 // Get all topics
-router.get('/', (req: Request, res: Response) => {
-  const topics = getTopics();
-  res.json({ topics });
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const topics = await getTopics();
+    res.json({ topics });
+  } catch (error) {
+    console.error('Get topics error:', error);
+    res.status(500).json({ error: 'Failed to get topics' });
+  }
 });
 
 // Queue a new topic
-router.post('/queue', (req: Request, res: Response) => {
+router.post('/queue', async (req: Request, res: Response) => {
   try {
     const { title, description, sourceIds, agent, outputType } = req.body;
 
@@ -30,7 +35,7 @@ router.post('/queue', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'sourceIds are required' });
     }
 
-    const topic = queueTopic({
+    const topic = await queueTopic({
       title: title || '自动选题',
       description: description || '',
       sourceIds,
