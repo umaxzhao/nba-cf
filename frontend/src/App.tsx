@@ -385,17 +385,32 @@ const App: React.FC = () => {
     return null;
   }, []);
 
-  const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; outputType?: string; result?: { content: string; posterDataUrl?: string } }) => {
+  const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; outputType?: string; result?: { content: string; posterDataUrl?: string; videoUrl?: string; hostAAudio?: string; hostBAudio?: string } }) => {
     if (topic.status === 'completed' && topic.result) {
-      const isPoster = topic.outputType === 'poster' || topic.result.posterDataUrl;
+      const outputType = topic.outputType || 'article';
+      let outputTitle = topic.title;
+      let outputTypeLabel = 'article';
+      let outputUrl = '';
+
+      if (outputType === 'poster') {
+        outputTypeLabel = 'poster';
+        outputUrl = topic.result.posterDataUrl || '';
+      } else if (outputType === 'video') {
+        outputTypeLabel = 'video';
+        outputUrl = topic.result.videoUrl || '';
+      } else if (outputType === 'podcast') {
+        outputTypeLabel = 'podcast';
+        outputUrl = topic.result.hostAAudio || topic.result.hostBAudio || '';
+      }
+
       const newOutput: Output = {
         id: parseInt(topic.id.split('-')[1] || Date.now().toString()),
-        title: topic.title,
+        title: outputTitle,
         sources: '自动化生成',
         time: '刚刚',
-        type: isPoster ? 'poster' : 'article',
+        type: outputTypeLabel as Output['type'],
         content: topic.result.content,
-        url: topic.result.posterDataUrl
+        url: outputUrl,
       };
       setOutputs(prev => [newOutput, ...prev]);
     }
