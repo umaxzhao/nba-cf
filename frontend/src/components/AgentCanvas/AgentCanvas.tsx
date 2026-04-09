@@ -20,6 +20,7 @@ const AGENT_DEFS = [
   { id: 'editor', agentType: 'media' as const, nameCn: '编辑', role: '撰写文章', color: '#10B981', defaultX: 40, defaultY: 25 },
   { id: 'posterDesigner', agentType: 'creative' as const, nameCn: '设计狮', role: '海报设计', color: '#A78BFA', defaultX: 70, defaultY: 20 },
   { id: 'podcastScripter', agentType: 'hupu' as const, nameCn: '播客', role: '脚本撰写', color: '#FF6B35', defaultX: 50, defaultY: 40 },
+  { id: 'videoEditor', agentType: 'creative' as const, nameCn: '剪辑', role: '视频剪辑', color: '#F59E0B', defaultX: 75, defaultY: 45 },
 ];
 
 interface AgentCanvasProps {
