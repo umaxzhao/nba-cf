@@ -570,9 +570,10 @@ const StudioPanel: React.FC<StudioPanelProps> = ({
                   <button
                     onClick={fetchSeoTitles}
                     disabled={seoLoading}
-                    className="text-[9px] px-2 py-1 rounded-lg bg-[#6680FF]/10 text-[#6680FF] hover:bg-[#6680FF]/20 transition-all disabled:opacity-50"
+                    className="text-[9px] px-2 py-1 rounded-lg bg-[#6680FF]/10 text-[#6680FF] hover:bg-[#6680FF]/20 transition-all disabled:opacity-50 flex items-center gap-1"
                   >
-                    {seoLoading ? '生成中...' : '✨ AI 优化'}
+                    <i className="ri-magic-line"></i>
+                    {seoLoading ? '生成中...' : 'AI 优化'}
                   </button>
                 </div>
                 {seoTitles.length > 0 && (

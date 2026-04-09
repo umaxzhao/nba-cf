@@ -21,7 +21,7 @@ const AgentVault: React.FC<AgentVaultProps> = ({ agentStates, selectedAgentId, o
 
   // Fetch agent positions for tasksCompleted count
   useEffect(() => {
-    const fetch = () => {
+    const fetchStates = () => {
       fetch('/api/agents/states')
         .then(r => r.json())
         .then(d => {
@@ -35,8 +35,8 @@ const AgentVault: React.FC<AgentVaultProps> = ({ agentStates, selectedAgentId, o
         })
         .catch(() => {});
     };
-    fetch();
-    const interval = setInterval(fetch, 10000);
+    fetchStates();
+    const interval = setInterval(fetchStates, 10000);
     return () => clearInterval(interval);
   }, []);
 
@@ -48,11 +48,11 @@ const AgentVault: React.FC<AgentVaultProps> = ({ agentStates, selectedAgentId, o
   return (
     <aside className="w-[280px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden shrink-0 border border-white/10">
       <div className="p-4 border-b border-white/5">
-        <h2 className="text-xs font-semibold text-white flex items-center gap-2">
+        <h2 className="text-xs font-semibold text-white flex items-center gap-2 uppercase tracking-wider">
           <i className="ri-team-line text-[#6680FF]"></i>
-          AI 角色列表
+          Agent Vault
         </h2>
-        <p className="text-[9px] text-[#666666] mt-1">点击角色编辑 Soul 配置</p>
+        <p className="text-[9px] text-[#444] mt-1 font-medium tracking-tight">MANAGEMENT & SOUL CONFIGURATION</p>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">

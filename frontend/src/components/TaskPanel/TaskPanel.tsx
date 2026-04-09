@@ -43,11 +43,11 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
   return (
     <aside className="w-[320px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden shrink-0 border border-white/10">
       <div className="p-4 border-b border-white/5 flex items-center justify-between">
-        <h2 className="text-xs font-semibold text-white flex items-center gap-2">
+        <h2 className="text-xs font-semibold text-white flex items-center gap-2 uppercase tracking-wider">
           <i className="ri-list-check-2 text-[#6680FF]"></i>
-          任务队列
+          Task Queue
         </h2>
-        <span className="text-[10px] text-[#666666]">{topics.length} 个任务</span>
+        <span className="text-[10px] text-[#444] font-medium tracking-tight uppercase">{topics.length} Tasks</span>
       </div>
 
       <div className="p-3 border-b border-white/5 bg-black/20 space-y-2">

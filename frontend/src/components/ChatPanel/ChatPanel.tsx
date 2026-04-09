@@ -8,6 +8,15 @@ import GenerativeCardView from '../GenerativeCard';
 import CitationBadge from '../Citation';
 import PixelAvatar from '../PixelAvatar';
 
+type ContentType = 'chat' | 'article' | 'poster' | 'video' | 'podcast';
+
+const CONTENT_TYPES: { value: ContentType; label: string; icon: string }[] = [
+  { value: 'chat', label: '对话', icon: 'ri-chat-1-line' },
+  { value: 'article', label: '文章', icon: 'ri-article-line' },
+  { value: 'poster', label: '海报', icon: 'ri-image-line' },
+  { value: 'podcast', label: '播客', icon: 'ri-mic-line' },
+];
+
 interface ChatPanelProps {
   selectedSourceCount: number;
   selectedSourceKeys: string[];
@@ -94,6 +103,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const [streamingText, setStreamingText] = useState('');
   const [streamingCards, setStreamingCards] = useState<GenerativeCard[]>([]);
   const [agent, setAgent] = useState<AgentType>('analyst');
+  const [contentType, setContentType] = useState<ContentType>('chat');
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [historyDraft, setHistoryDraft] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -133,6 +143,17 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const handleSend = async () => {
     if (!inputValue.trim() || streaming) return;
 
+    // Prepend content type instruction when not chatting
+    let messageText = inputValue;
+    if (contentType !== 'chat') {
+      const typeLabels: Record<string, string> = {
+        article: '请根据以上要求生成一篇完整的NBA文章。',
+        poster: '请根据以上要求生成适合社交媒体的海报文案。',
+        podcast: '请根据以上要求生成一段播客/视频脚本。',
+      };
+      messageText = `【内容类型：${contentType}】${inputValue}\n${typeLabels[contentType] || ''}`;
+    }
+
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -154,7 +175,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         .filter(k => k.startsWith('article-'))
         .map(k => k.slice('article-'.length));
 
-      await chatStream(userMessage.content, articleIds, agentStyleMap[agent], (chunk) => {
+      await chatStream(messageText, articleIds, agentStyleMap[agent], (chunk) => {
         setStreamingText(prev => prev + chunk);
         streamingTextRef.current += chunk;
       });
@@ -332,8 +353,23 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
               </div>
               <div className={`max-w-[75%] ${msg.role === 'user' ? 'text-right' : ''}`}>
                 {msg.agent && msg.role === 'assistant' && (
-                  <div className="text-[9px] text-[#666666] mb-1" style={{ color: agentColor[msg.agent] }}>
-                    {msg.agent === 'analyst' ? '数据分析师' : msg.agent === 'hupu' ? '资深球迷' : msg.agent === 'creative' ? '设计狮' : '媒体记者'}
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <span className="text-[9px] text-[#666666]" style={{ color: agentColor[msg.agent] }}>
+                      {msg.agent === 'analyst' ? '数据分析师' : msg.agent === 'hupu' ? '资深球迷' : msg.agent === 'creative' ? '设计狮' : '媒体记者'}
+                    </span>
+                    {msg.content.startsWith('【内容类型：') && (() => {
+                      const typeMatch = msg.content.match(/【内容类型：(\w+)】/);
+                      if (!typeMatch) return null;
+                      const type = typeMatch[1];
+                      const typeLabel: Record<string, string> = { article: '文章', poster: '海报', podcast: '播客' };
+                      const typeIcon: Record<string, string> = { article: 'ri-article-line', poster: 'ri-image-line', podcast: 'ri-mic-line' };
+                      return (
+                        <span className="text-[8px] px-1.5 py-0.5 rounded bg-white/5 text-[#A0A0A0] flex items-center gap-0.5">
+                          <i className={typeIcon[type] || 'ri-file-text-line'}></i>
+                          {typeLabel[type] || type}
+                        </span>
+                      );
+                    })()}
                   </div>
                 )}
                 <div className={`text-sm leading-relaxed ${
@@ -439,7 +475,22 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
               }}
             />
             <div className="flex items-center justify-between">
-              <AgentSelector selectedAgent={agent} onAgentChange={setAgent} />
+              <div className="flex items-center gap-1">
+                {CONTENT_TYPES.map(ct => (
+                  <button
+                    key={ct.value}
+                    onClick={() => setContentType(ct.value)}
+                    className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-all ${
+                      contentType === ct.value
+                        ? 'bg-white text-[#0A0A0A]'
+                        : 'text-[#666666] hover:text-[#A0A0A0]'
+                    }`}
+                  >
+                    <i className={`${ct.icon} text-xs`}></i>
+                    {ct.label}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={handleSend}
                 disabled={streaming || !inputValue.trim()}
