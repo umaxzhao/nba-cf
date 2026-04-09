@@ -55,11 +55,17 @@ export async function discoverTopics(limit = 5): Promise<Topic[]> {
   }
 
   const topics: Topic[] = [];
+  const outputTypes: Topic['outputType'][] = ['article', 'poster', 'video', 'podcast'];
+  const agents: Topic['agent'][] = ['analyst', 'creative', 'hupu', 'analyst'];
+
   for (const [source, articles] of grouped.entries()) {
     if (articles.length === 0) continue;
 
     const articleIds = articles.slice(0, 3).map(a => a.id);
     const firstArticle = articles[0];
+    const idx = topics.length;
+    const outputType = outputTypes[idx % outputTypes.length];
+    const agent = agents[idx % agents.length];
 
     topics.push({
       id: `topic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -67,8 +73,8 @@ export async function discoverTopics(limit = 5): Promise<Topic[]> {
       description: firstArticle.caption?.slice(0, 50) + '...' || '自动发现的热点话题',
       sourceIds: articleIds,
       status: 'pending',
-      agent: 'analyst',
-      outputType: 'article',
+      agent,
+      outputType,
       createdAt: new Date().toISOString(),
     });
 
