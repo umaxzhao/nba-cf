@@ -569,19 +569,19 @@ const App: React.FC = () => {
   const renderAutomationPage = () => (
     <div className="flex-1 flex gap-3 p-3 overflow-hidden">
       {/* Left Panel - Agent Roles */}
-      <AgentVault 
-        agentStates={agentStates} 
+      <AgentVault
+        agentStates={agentStates}
         selectedAgentId={selectedAgentId}
         onSelectAgent={(id) => setSelectedAgentId(id)}
       />
 
-      {/* Center Panel - Autopilot Space (Stay active) */}
+      {/* Center Panel - Autopilot Space */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#141414] rounded-2xl overflow-hidden border border-white/10">
         <AutopilotPanel onSelectAgent={(id) => setSelectedAgentId(id)} />
       </div>
 
       {/* Right Panel - Conditional: Agent Detail / Task List / Calendar */}
-      <div className="w-[340px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden border border-white/10 shrink-0">
+      <div className="w-[340px] flex flex-col bg-[#141414] rounded-2xl overflow-hidden shrink-0 border border-white/10">
         {selectedAgentId ? (
           <AgentDetailPanel
             agentId={selectedAgentId}
@@ -590,7 +590,6 @@ const App: React.FC = () => {
           />
         ) : (
           <>
-            {/* Tab Switcher */}
             <div className="flex border-b border-white/5">
               <button
                 onClick={() => setRightPanelView('tasks')}

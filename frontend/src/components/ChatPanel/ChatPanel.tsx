@@ -112,6 +112,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const [historyDraft, setHistoryDraft] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const streamingTextRef = useRef('');
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const voiceCopilot = useVoiceCopilot();
 
@@ -194,6 +195,9 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     setStreamingCards([]);
     streamingTextRef.current = '';
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const articleIds = selectedSourceKeys
         .filter(k => k.startsWith('article-'))
@@ -202,7 +206,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       await chatStream(messageText, articleIds, agentStyleMap[agent], (chunk) => {
         setStreamingText(prev => prev + chunk);
         streamingTextRef.current += chunk;
-      });
+      }, controller.signal);
 
       // Parse final message for cards and citations
       const finalText = streamingTextRef.current;
@@ -241,6 +245,28 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const handleSend = async () => {
     if (!inputValue.trim() || streaming) return;
     await handleSendInternal(inputValue);
+  };
+
+  const handleStopStreaming = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setStreaming(false);
+    // Commit whatever text we have as the response
+    if (streamingTextRef.current) {
+      const finalText = streamingTextRef.current;
+      const parsed = parseMessageContent(finalText, selectedSourcesList);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: parsed.text || finalText,
+        cards: parsed.cards,
+        citations: parsed.citations,
+        timestamp: Date.now(),
+        agent
+      }]);
+    }
+    setStreamingText('');
+    setStreamingCards([]);
   };
 
   // Auto-send when voice command is finalized
@@ -467,6 +493,15 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                 }`}>
                   {renderMessageContent(msg)}
                 </div>
+                {msg.role === 'assistant' && (
+                  <button
+                    onClick={() => navigator.clipboard?.writeText(msg.content)}
+                    className="mt-1 text-[9px] text-[#444] hover:text-[#888] transition-colors"
+                    title="复制内容"
+                  >
+                    <i className="ri-file-copy-line mr-0.5"></i>复制
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -627,13 +662,23 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                     <i className="ri-delete-bin-line text-xs"></i>
                   </button>
                 )}
-                <button
-                  onClick={handleSend}
-                  disabled={streaming || !inputValue.trim()}
-                  className="w-8 h-8 bg-white rounded-full flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
-                >
-                  <i className="ri-arrow-up-line text-[#0A0A0A] text-base font-bold"></i>
-                </button>
+                {streaming ? (
+                  <button
+                    onClick={handleStopStreaming}
+                    title="停止生成"
+                    className="w-8 h-8 bg-red-500/20 border border-red-500/30 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+                  >
+                    <i className="ri-stop-fill text-red-400 text-base"></i>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSend}
+                    disabled={!inputValue.trim()}
+                    className="w-8 h-8 bg-white rounded-full flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
+                  >
+                    <i className="ri-arrow-up-line text-[#0A0A0A] text-base font-bold"></i>
+                  </button>
+                )}
               </div>
             </div>
           </div>

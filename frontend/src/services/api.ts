@@ -23,12 +23,14 @@ export async function chatStream(
   message: string,
   sourceIds: string[],
   style: string,
-  onChunk: (chunk: string) => void
+  onChunk: (chunk: string) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, sourceIds, style })
+    body: JSON.stringify({ message, sourceIds, style }),
+    signal
   });
 
   const reader = response.body?.getReader();

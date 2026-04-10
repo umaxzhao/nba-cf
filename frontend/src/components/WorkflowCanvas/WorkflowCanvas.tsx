@@ -128,35 +128,12 @@ const defaultEdgeOptions = {
 };
 
 const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, onLoad, onGenerate }) => {
-  const initialNodes: Node[] = [
-    {
-      id: 'placeholder',
-      type: 'source',
-      position: { x: 100, y: 150 },
-      data: {
-        source: {
-          id: 0,
-          type: 'article',
-          platform: '提示',
-          title: '拖拽左侧资源到此处开始编排',
-          content: '',
-          author: '',
-          time: '',
-          status: '',
-          thumbColor: '',
-          iconClass: 'ri-drag-drop-line',
-        },
-        sourceType: 'article',
-      },
-    },
-  ];
-
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
 
   const onConnect = useCallback(
     async (params: Connection) => {
-      setEdges((eds) => addEdge({ ...params, ...defaultEdgeOptions }, eds));
+      setEdges((eds) => addEdge({ ...defaultEdgeOptions, id: `e-${params.source}-${params.target}`, ...params }, eds));
 
       const targetNode = nodes.find(n => n.id === params.target);
       if (!targetNode || targetNode.type !== 'source') return;
@@ -164,49 +141,41 @@ const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, on
       const sourceTitle = targetNode.data?.source?.title || '素材';
       const sourceId = targetNode.data?.source?.id || '';
 
-      // Create generation nodes for each output type
-      const outputTypes = [
-        { type: 'article', nodeType: 'article', yOff: -60, color: '#6680FF' },
-        { type: 'poster', nodeType: 'poster', yOff: 0, color: '#FF6B35' },
-        { type: 'video', nodeType: 'video', yOff: 60, color: '#EF4444' },
-        { type: 'podcast', nodeType: 'podcast', yOff: 120, color: '#10B981' },
-      ];
+      // Determine output type from the edge target (if already a specific node) or default to article
+      const outputType = 'article';
+      const newNodeId = `${outputType}-${Date.now()}-${Math.random().toString(36).slice(2, 4)}`;
 
-      for (const ot of outputTypes) {
-        const newNodeId = `${ot.type}-${Date.now()}-${Math.random().toString(36).slice(2, 4)}`;
+      // Add generating node
+      const genNode: Node = {
+        id: newNodeId,
+        type: outputType,
+        position: { x: targetNode.position.x + 300, y: targetNode.position.y - 60 },
+        data: { title: `基于 "${sourceTitle}" 生成文章`, status: 'generating' },
+      };
+      setNodes((nds) => [...nds, genNode]);
 
-        // Add generating node
-        const genNode: Node = {
-          id: newNodeId,
-          type: ot.nodeType,
-          position: { x: targetNode.position.x + 300, y: targetNode.position.y + ot.yOff },
-          data: { title: `基于 "${sourceTitle}" 生成${ot.type === 'article' ? '文章' : ot.type === 'poster' ? '海报' : ot.type === 'video' ? '视频' : '播客'}`, status: 'generating' },
-        };
-        setNodes((nds) => [...nds, genNode]);
+      // Connect source to generation node
+      const newEdge: { id: string; source: string; target: string; style: React.CSSProperties; animated: boolean; markerEnd: typeof defaultEdgeOptions.markerEnd } = {
+        id: `e-${params.source}-${newNodeId}`,
+        source: params.source || '',
+        target: newNodeId,
+        style: { stroke: '#6680FF', strokeWidth: 2 },
+        animated: true,
+        markerEnd: { ...defaultEdgeOptions.markerEnd, color: '#6680FF' },
+      };
+      setEdges((eds) => [...eds, newEdge]);
 
-        // Connect source to generation node
-        const newEdge: { id: string; source: string; target: string; style: React.CSSProperties; animated: boolean; markerEnd: typeof defaultEdgeOptions.markerEnd } = {
-          id: `e-${params.source}-${newNodeId}`,
-          source: params.source || '',
-          target: newNodeId,
-          style: { stroke: ot.color, strokeWidth: 2 },
-          animated: true,
-          markerEnd: { ...defaultEdgeOptions.markerEnd, color: ot.color },
-        };
-        setEdges((eds) => [...eds, newEdge]);
-
-        // Trigger actual generation
-        if (onGenerate) {
-          try {
-            const result = await onGenerate(ot.type, sourceId, sourceTitle);
-            setNodes((nds) => nds.map(n =>
-              n.id === newNodeId ? { ...n, data: { ...n.data, title: result.title, status: 'completed' } } : n
-            ));
-          } catch {
-            setNodes((nds) => nds.map(n =>
-              n.id === newNodeId ? { ...n, data: { ...n.data, title: '生成失败', status: 'failed' } } : n
-            ));
-          }
+      // Trigger actual generation
+      if (onGenerate) {
+        try {
+          const result = await onGenerate(outputType, sourceId, sourceTitle);
+          setNodes((nds) => nds.map(n =>
+            n.id === newNodeId ? { ...n, data: { ...n.data, title: result.title, status: 'completed' } } : n
+          ));
+        } catch {
+          setNodes((nds) => nds.map(n =>
+            n.id === newNodeId ? { ...n, data: { ...n.data, title: '生成失败', status: 'failed' } } : n
+          ));
         }
       }
     },
@@ -225,6 +194,17 @@ const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, on
     setEdges([]);
   }, [setNodes, setEdges]);
 
+  const handleDeleteSelected = useCallback(() => {
+    // Delete selected nodes and their edges
+    setNodes((nds) => {
+      const selected = nds.filter(n => n.selected);
+      if (selected.length === 0) return nds;
+      const selectedIds = new Set(selected.map(n => n.id));
+      setEdges((eds) => eds.filter(e => !selectedIds.has(e.source) && !selectedIds.has(e.target)));
+      return nds.filter(n => !n.selected);
+    });
+  }, [setNodes, setEdges]);
+
   const handleSave = useCallback(() => {
     onSave?.(nodes, edges);
   }, [onSave, nodes, edges]);
@@ -239,9 +219,10 @@ const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, on
 
   const toolbarButtons = useMemo(() => [
     { icon: 'ri-delete-bin-line', label: '清空', onClick: handleClear, color: '#FF6B35' },
+    { icon: 'ri-close-circle-line', label: '删除选中', onClick: handleDeleteSelected, color: '#EF4444' },
     { icon: 'ri-save-line', label: '保存', onClick: handleSave, color: '#6680FF' },
     { icon: 'ri-upload-line', label: '加载', onClick: handleLoad, color: '#10B981' },
-  ], [handleClear, handleSave, handleLoad]);
+  ], [handleClear, handleDeleteSelected, handleSave, handleLoad]);
 
   return (
     <div className="flex-1 bg-[#0A0A0A] relative">
@@ -268,6 +249,7 @@ const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, on
               case 'source': return '#6680FF';
               case 'article': return '#6680FF';
               case 'poster': return '#FF6B35';
+              case 'video': return '#EF4444';
               case 'podcast': return '#10B981';
               default: return '#A0A0A0';
             }
@@ -294,6 +276,7 @@ const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, on
         <div className="flex items-center gap-4 text-[9px] text-[#666666]">
           <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#6680FF]"></span>素材/文章</span>
           <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#FF6B35]"></span>海报</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#EF4444]"></span>视频</span>
           <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#10B981]"></span>播客</span>
           <span className="flex items-center gap-1"><i className="ri-arrow-right-line text-[#6680FF] text-xs"></i>连线生成</span>
         </div>
