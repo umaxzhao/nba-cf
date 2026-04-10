@@ -357,7 +357,44 @@ const App: React.FC = () => {
     }
   }, []);
 
-  // Workflow save/load
+  // Workflow save/load + generate
+  const handleWorkflowGenerate = useCallback(async (type: string, sourceId: string, sourceTitle: string): Promise<{ title: string; content?: string; url?: string }> => {
+    if (type === 'article') {
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sources: [sourceId], type: 'article', style: 'default' }),
+      });
+      const data = await res.json();
+      return { title: data.title || sourceTitle, content: data.content };
+    } else if (type === 'poster') {
+      const posterRes = await fetch('/api/poster/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform: 'xiaohongshu', title: sourceTitle, content: 'NBA 热点', highlights: [] }),
+      });
+      const data = await posterRes.json();
+      return { title: data.title || sourceTitle, url: data.posterDataUrl };
+    } else if (type === 'video') {
+      const res = await fetch('/api/video/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: sourceTitle, content: `NBA热点: ${sourceTitle}`, preset: 'douyin' }),
+      });
+      const data = await res.json();
+      return { title: data.title || sourceTitle, url: data.videoUrl };
+    } else if (type === 'podcast') {
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sources: [sourceId], type: 'podcast', style: 'debate' }),
+      });
+      const data = await res.json();
+      return { title: data.title || sourceTitle, content: data.content };
+    }
+    return { title: sourceTitle };
+  }, []);
+
   const handleWorkflowSave = useCallback((nodes: Node[], edges: Edge[]) => {
     fetch('/api/workflows', {
       method: 'POST',
@@ -710,6 +747,7 @@ const App: React.FC = () => {
               onNodeClick={(node) => console.log('Node:', node)}
               onSave={handleWorkflowSave}
               onLoad={handleWorkflowLoad}
+              onGenerate={handleWorkflowGenerate}
             />
           )}
         </div>

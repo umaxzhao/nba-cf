@@ -20,6 +20,7 @@ interface WorkflowCanvasProps {
   onNodeClick?: (node: Node) => void;
   onSave?: (nodes: Node[], edges: Edge[]) => void;
   onLoad?: () => Promise<{ nodes: Node[]; edges: Edge[] } | null>;
+  onGenerate?: (type: string, sourceId: string, sourceTitle: string) => Promise<{ title: string; content?: string; url?: string }>;
 }
 
 const SourceNode = ({ data }: { data: { source: ArticleSource | ImageSource | VideoSource | DataSource; sourceType: SourceType } }) => {
@@ -76,7 +77,7 @@ const PosterNode = ({ data }: { data: { title: string; platform?: string } }) =>
   </div>
 );
 
-const PodcastNode = ({ data }: { data: { title: string } }) => (
+const PodcastNode = ({ data }: { data: { title: string; status?: string } }) => (
   <div className="px-4 py-3 bg-[#141414] rounded-xl min-w-[200px] border border-[#10B981]/20">
     <Handle type="target" position={Position.Left} className="!bg-[#10B981] !w-3 !h-3" />
     <div className="flex items-center gap-3">
@@ -84,6 +85,21 @@ const PodcastNode = ({ data }: { data: { title: string } }) => (
       <div className="flex-1 min-w-0">
         <div className="text-[9px] text-[#10B981]">播客</div>
         <div className="text-[11px] text-white/90 line-clamp-1">{data.title}</div>
+        {data.status === 'generating' && <div className="text-[9px] text-[#10B981] mt-0.5"><i className="ri-loader-4-line animate-spin mr-1"></i>生成中...</div>}
+      </div>
+    </div>
+  </div>
+);
+
+const VideoNode = ({ data }: { data: { title: string; status?: string } }) => (
+  <div className="px-4 py-3 bg-[#141414] rounded-xl min-w-[200px] border border-[#EF4444]/20">
+    <Handle type="target" position={Position.Left} className="!bg-[#EF4444] !w-3 !h-3" />
+    <div className="flex items-center gap-3">
+      <i className="ri-video-line text-lg text-[#EF4444]"></i>
+      <div className="flex-1 min-w-0">
+        <div className="text-[9px] text-[#EF4444]">视频</div>
+        <div className="text-[11px] text-white/90 line-clamp-1">{data.title}</div>
+        {data.status === 'generating' && <div className="text-[9px] text-[#EF4444] mt-0.5"><i className="ri-loader-4-line animate-spin mr-1"></i>生成中...</div>}
       </div>
     </div>
   </div>
@@ -94,6 +110,7 @@ const nodeTypes = {
   article: ArticleNode,
   poster: PosterNode,
   podcast: PodcastNode,
+  video: VideoNode,
 };
 
 const defaultEdgeOptions = {
@@ -110,7 +127,7 @@ const defaultEdgeOptions = {
   animated: true,
 };
 
-const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, onLoad }) => {
+const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, onLoad, onGenerate }) => {
   const initialNodes: Node[] = [
     {
       id: 'placeholder',
@@ -138,22 +155,62 @@ const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({ onNodeClick, onSave, on
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
 
   const onConnect = useCallback(
-    (params: Connection) => {
+    async (params: Connection) => {
       setEdges((eds) => addEdge({ ...params, ...defaultEdgeOptions }, eds));
 
-      // Trigger node联动: when a connection is made, auto-add a downstream node
       const targetNode = nodes.find(n => n.id === params.target);
-      if (targetNode && targetNode.type === 'source') {
-        const newNode: Node = {
-          id: `article-${Date.now()}`,
-          type: 'article',
-          position: { x: targetNode.position.x + 300, y: targetNode.position.y },
-          data: { title: `基于 "${targetNode.data?.source?.title || '素材'}" 生成文章` },
+      if (!targetNode || targetNode.type !== 'source') return;
+
+      const sourceTitle = targetNode.data?.source?.title || '素材';
+      const sourceId = targetNode.data?.source?.id || '';
+
+      // Create generation nodes for each output type
+      const outputTypes = [
+        { type: 'article', nodeType: 'article', yOff: -60, color: '#6680FF' },
+        { type: 'poster', nodeType: 'poster', yOff: 0, color: '#FF6B35' },
+        { type: 'video', nodeType: 'video', yOff: 60, color: '#EF4444' },
+        { type: 'podcast', nodeType: 'podcast', yOff: 120, color: '#10B981' },
+      ];
+
+      for (const ot of outputTypes) {
+        const newNodeId = `${ot.type}-${Date.now()}-${Math.random().toString(36).slice(2, 4)}`;
+
+        // Add generating node
+        const genNode: Node = {
+          id: newNodeId,
+          type: ot.nodeType,
+          position: { x: targetNode.position.x + 300, y: targetNode.position.y + ot.yOff },
+          data: { title: `基于 "${sourceTitle}" 生成${ot.type === 'article' ? '文章' : ot.type === 'poster' ? '海报' : ot.type === 'video' ? '视频' : '播客'}`, status: 'generating' },
         };
-        setNodes((nds) => [...nds, newNode]);
+        setNodes((nds) => [...nds, genNode]);
+
+        // Connect source to generation node
+        const newEdge: { id: string; source: string; target: string; style: React.CSSProperties; animated: boolean; markerEnd: typeof defaultEdgeOptions.markerEnd } = {
+          id: `e-${params.source}-${newNodeId}`,
+          source: params.source || '',
+          target: newNodeId,
+          style: { stroke: ot.color, strokeWidth: 2 },
+          animated: true,
+          markerEnd: { ...defaultEdgeOptions.markerEnd, color: ot.color },
+        };
+        setEdges((eds) => [...eds, newEdge]);
+
+        // Trigger actual generation
+        if (onGenerate) {
+          try {
+            const result = await onGenerate(ot.type, sourceId, sourceTitle);
+            setNodes((nds) => nds.map(n =>
+              n.id === newNodeId ? { ...n, data: { ...n.data, title: result.title, status: 'completed' } } : n
+            ));
+          } catch {
+            setNodes((nds) => nds.map(n =>
+              n.id === newNodeId ? { ...n, data: { ...n.data, title: '生成失败', status: 'failed' } } : n
+            ));
+          }
+        }
       }
     },
-    [nodes, setNodes, setEdges]
+    [nodes, setNodes, setEdges, onGenerate]
   );
 
   const onNodeClickHandler = useCallback(
