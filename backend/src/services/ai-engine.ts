@@ -1,11 +1,16 @@
 import { getPromptTemplate } from './prompt-templates';
-import { prisma } from './database';
 
 function getApiKey(): string {
   return process.env.DASHSCOPE_API_KEY || '';
 }
 
 const MODEL = 'qwen-max';
+
+interface PodcastBranding {
+  showName?: string;
+  hostAName?: string;
+  hostBName?: string;
+}
 
 export interface Source {
   id: string; // 使用 string 类型匹配 Newsfeed 表主键
@@ -15,15 +20,93 @@ export interface Source {
   author: string;
 }
 
+function isPodcastRequest(message: string): boolean {
+  return /播客|podcast|双人|双主持|主持人|对谈|圆桌|开场白|串场|复盘|辩论式播客/i.test(message);
+}
+
+function buildPodcastScriptInstruction(branding?: PodcastBranding): string {
+  const showName = branding?.showName?.trim() || 'Talk NBA';
+  const hostAName = branding?.hostAName?.trim() || '妮娜';
+  const hostBName = branding?.hostBName?.trim() || '凯恩';
+
+  return `
+
+【播客脚本模式】
+用户要的是一段可以直接转成双人播客音频的脚本。请严格遵守以下规则：
+
+【核心要求】
+1. 只输出脚本正文，不要写标题、说明、Markdown符号或舞台提示
+2. 格式必须是逐段交替：
+${hostAName}：...
+${hostBName}：...
+
+【自然对话规则】
+1. **接话必须回应对方**
+   - 每句要有承接感，用”确实”、”说到这个”、”你刚才提到”等过渡
+   - ${hostBName}回答问题时，先给判断，再展开
+
+2. **口语化表达**
+   - 短句为主，超过25字就拆
+   - 用”这”、”那”代替完整名词
+   - 用”其实”、”换句话说”做连接
+
+3. **杜绝卡顿词**
+   - 严禁：嗯、呃、额、这个、那个、就是、然后、所以说
+   - 替换：”这个球员”→”他”，”然后呢”→”接下来”
+
+4. **完整开场白（必须包含嘉宾介绍）】
+${hostAName}：欢迎收听本期的《${showName}》，我是${hostAName}。今天我们要聊[一句话点出话题+小钩子]。本期节目，我们邀请到了${hostBName}，他是资深NBA分析师。${hostBName}，跟听众打个招呼吧。
+${hostBName}：${hostAName}好，各位听众好，我是${hostBName}。很高兴参与今天的节目。[简单自我介绍一句]。
+${hostAName}：好，那我们直入主题。刚才说到[回扣钩子]，${hostBName}，你怎么看？
+${hostBName}：[回应钩子，给出第一判断]。
+
+5. **至少8段对话】前4段是开场+嘉宾介绍+第一观点，后续要有追问、展开、总结
+
+6. **节目感】
+   - 用”等一下，这个得细说”做节奏停顿
+   - 用”说白了就是...”翻译复杂信息
+   - 结尾要有回扣或预告
+
+节目名：《${showName}》
+${hostAName}：主持人角色，负责开场、追问、节奏把控
+${hostBName}：嘉宾/分析师角色，负责展开、判断、深度解读
+`;
+}
+
+// Generic AI call for workflow engine use
+export async function callAI(systemPrompt: string, userPrompt: string, model = MODEL): Promise<string> {
+  const API_KEY = getApiKey();
+  const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      input: {
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      },
+      parameters: { result_format: 'message' },
+    }),
+  });
+  const data = await response.json();
+  return data.output?.choices?.[0]?.message?.content || '';
+}
+
 // Using DashScope HTTP API
 export async function chatWithAI(
   message: string,
   sourceIds: string[], // 改为 string[] 类型
-  style: string
+  style: string,
+  branding?: PodcastBranding
 ): Promise<string> {
   const API_KEY = getApiKey();
   const sources = await getSourcesByIds(sourceIds);
-  const systemPrompt = getPromptTemplate(style);
+  const systemPrompt = getPromptTemplate(style) + (isPodcastRequest(message) ? buildPodcastScriptInstruction(branding) : '');
   const contextPrompt = buildContextPrompt(sources);
 
   const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
@@ -65,11 +148,12 @@ export async function chatWithAIStream(
   message: string,
   sourceIds: string[], // 改为 string[] 类型
   style: string,
-  onChunk: (chunk: string) => void
+  onChunk: (chunk: string) => void,
+  branding?: PodcastBranding
 ): Promise<void> {
   const API_KEY = getApiKey();
   const sources = await getSourcesByIds(sourceIds);
-  const systemPrompt = getPromptTemplate(style);
+  const systemPrompt = getPromptTemplate(style) + (isPodcastRequest(message) ? buildPodcastScriptInstruction(branding) : '');
   const contextPrompt = buildContextPrompt(sources);
 
   const response = await fetch('https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation', {
@@ -123,11 +207,13 @@ export async function chatWithAIAndCards(
   message: string,
   sourceIds: string[],
   style: string,
-  onEvent: (data: Record<string, unknown>) => void
+  onEvent: (data: Record<string, unknown>) => void,
+  branding?: PodcastBranding
 ): Promise<void> {
   const API_KEY = getApiKey();
   const sources = await getSourcesByIds(sourceIds);
-  const systemPrompt = getPromptTemplate(style) + `
+  const podcastMode = isPodcastRequest(message);
+  const systemPrompt = getPromptTemplate(style) + (podcastMode ? buildPodcastScriptInstruction(branding) : '') + (podcastMode ? '' : `
 
 IMPORTANT: When presenting data, you may include structured card blocks in your response using the following format. Cards should be embedded in the text as JSON blocks surrounded by \`\`\`card and \`\`\` markers.
 
@@ -136,7 +222,7 @@ Available card types:
 2. "data-comparison" - Data comparison bars. Fields: { type: "data-comparison", title: string, metric: string, unit: string, items: [{ label: string, value: number }] }
 3. "text-card" - Highlighted text block. Fields: { type: "text-card", title: string, content: string }
 
-Also include citations as [1], [2] markers referring to sources. Each source has an id field that maps to citation index.`;
+Also include citations as [1], [2] markers referring to sources. Each source has an id field that maps to citation index.`);
 
   const contextPrompt = buildContextPrompt(sources);
 
@@ -242,13 +328,12 @@ function parseCitationsFromText(text: string, sources: Source[]): { index: numbe
   return citations;
 }
 
-// 从数据库获取实际文章内容
+// 从 NewsFeed API 获取文章内容
 async function getSourcesByIds(ids: string[]): Promise<Source[]> {
   if (ids.length === 0) return [];
 
-  const articles = await prisma.newsfeed.findMany({
-    where: { id: { in: ids } }
-  });
+  const { getArticlesByIds } = await import('./newsfeed-api');
+  const articles = await getArticlesByIds(ids);
 
   return articles.map(article => ({
     id: article.id,

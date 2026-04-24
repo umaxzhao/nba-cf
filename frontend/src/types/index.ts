@@ -5,8 +5,9 @@ export interface ArticleSource {
   type: 'article';
   platform: string;
   title: string;
-  content: string;
-  author: string;
+  content?: string;
+  summary?: string;
+  author?: string;
   time: string;
   status: string;
   thumbColor: string;
@@ -97,9 +98,21 @@ export interface TeamDataSource {
 
 export type DataSource = GameDataSource | PlayerDataSource | TeamDataSource;
 
-export type Source = ArticleSource | ImageSource | VideoSource | DataSource;
+// Web search result
+export interface WebSearchSource {
+  id: string;
+  type: 'web';
+  platform: string;
+  title: string;
+  summary: string;
+  url: string;
+  time: string;
+  iconClass: string;
+}
 
-export type SourceType = 'article' | 'image' | 'video' | 'data';
+export type Source = ArticleSource | ImageSource | VideoSource | DataSource | WebSearchSource;
+
+export type SourceType = 'article' | 'image' | 'video' | 'data' | 'web';
 
 export interface Message {
   role: 'user' | 'assistant';
@@ -111,9 +124,10 @@ export interface Output {
   title: string;
   sources: string;
   time: string;
-  type: 'article' | 'poster' | 'video' | 'podcast';
+  type: 'article' | 'image' | 'video' | 'podcast';
   content?: string;
   url?: string;
+  imageType?: 'infographic' | 'poster';
 }
 
 export interface Article {
@@ -189,6 +203,10 @@ export interface ChatMessage {
   timestamp: number;
   agent?: AgentType;
   pushedToStudio?: boolean;
+  contentType?: 'chat' | 'article' | 'image' | 'video' | 'podcast';
+  audioUrl?: string;
+  audioGenerating?: boolean;
+  audioError?: string;
 }
 
 // Citation types
@@ -203,7 +221,7 @@ export interface Citation {
 export interface StudioTask {
   id: number;
   title: string;
-  type: 'article' | 'poster' | 'video' | 'podcast' | 'card';
+  type: 'article' | 'image' | 'video' | 'podcast' | 'card';
   sources: string;
   time: string;
   content?: string;
@@ -225,7 +243,8 @@ export interface Topic {
     title: string;
     content: string;
     highlights: string[];
-    posterDataUrl?: string;
-    posterPlatform?: string;
+    imageDataUrl?: string;
+    imageType?: 'infographic' | 'poster';
+    imagePlatform?: string;
   };
 }

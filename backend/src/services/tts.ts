@@ -55,7 +55,7 @@ export async function textToSpeech(
       'X-DashScope-DataInspection': 'enable',
     },
     body: JSON.stringify({
-      model: 'qwen-tts',
+      model: 'sambert-zhichu-v1',
       input: {
         text: text,
       },

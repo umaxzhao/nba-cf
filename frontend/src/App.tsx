@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import type { Node, Edge } from 'reactflow';
+import type { Node, Edge } from '@xyflow/react';
 import TopNav from './components/Sidebar';
 import SourceVault from './components/SourceVault';
 import ChatPanel from './components/ChatPanel';
@@ -14,8 +14,14 @@ import GameDayPanel from './components/GameDayPanel/GameDayPanel';
 import AgentDetailPanel from './components/AgentDetailPanel/AgentDetailPanel';
 import ToastContainer, { ToastItem } from './components/Toast/Toast';
 import { ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, SourceType, Output, GenerativeCard, Citation, StudioTask, Topic } from './types';
-import { generateArticle, generatePoster } from './services/api';
+import { generateArticle } from './services/api';
 import './styles.css';
+
+interface PodcastBrandSettings {
+  showName: string;
+  hostAName: string;
+  hostBName: string;
+}
 
 interface GenerateConfig {
   style?: string;
@@ -26,26 +32,23 @@ interface GenerateConfig {
   voiceB?: string;
   language?: string;
   additionalInstructions?: string;
+  content?: string;
+  showName?: string;
+  hostAName?: string;
+  hostBName?: string;
+  // Image generation specific
+  imageType?: 'infographic' | 'poster';
+  imageModel?: 'wanx' | 'nano-banana';
 }
 
-interface WorkflowNode {
-  id: string;
-  type: string;
-  position: { x: number; y: number };
-  data: {
-    source?: ArticleSource | ImageSource | VideoSource | GameDataSource | PlayerDataSource | TeamDataSource;
-    sourceType?: SourceType;
-    title?: string;
-    style?: string;
-    [key: string]: unknown;
-  };
-}
+const PODCAST_SETTINGS_STORAGE_KEY = 'podcast_brand_settings';
+const DEFAULT_PODCAST_SETTINGS: PodcastBrandSettings = {
+  showName: 'Talk NBA',
+  hostAName: '妮娜',
+  hostBName: '凯恩',
+};
 
 const App: React.FC = () => {
-  const [activeNav, setActiveNav] = useState<'workspace' | 'automation'>('workspace');
-  const [centerMode, setCenterMode] = useState<'chat' | 'workflow'>('chat');
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const addToast = useCallback((message: string, type: ToastItem['type'] = 'error') => {
     const id = Date.now();
@@ -76,10 +79,17 @@ const App: React.FC = () => {
     }
   });
   const [selectedSourceKeys, setSelectedSourceKeys] = useState<string[]>([]);
-  const [nodes, setNodes] = useState<WorkflowNode[]>([]);
+  const [nodes, setNodes] = useState<any[]>([]);
   const [outputs, setOutputs] = useState<Output[]>([]);
   const [generating, setGenerating] = useState(false);
+  const [generationStatus, setGenerationStatus] = useState<{ phase: string; message: string } | null>(null);
   const [highlightedSourceId, setHighlightedSourceId] = useState<string | null>(null);
+  const [activeNav, setActiveNav] = useState<'workspace' | 'automation'>('workspace');
+  const [centerMode, setCenterMode] = useState<'chat' | 'workflow'>('chat');
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const [studioModalType, setStudioModalType] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [podcastSettings, setPodcastSettings] = useState<PodcastBrandSettings>(DEFAULT_PODCAST_SETTINGS);
 
   // Autopilot States
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -88,19 +98,48 @@ const App: React.FC = () => {
   const [rightPanelView, setRightPanelView] = useState<'tasks' | 'calendar' | 'insights' | 'gameday'>('tasks');
 
   useEffect(() => {
-    fetch('/api/sources')
-      .then(res => res.json())
-      .then(data => {
-        setSources({
-          articles: data.articles || [],
-          images: data.images || [],
-          videos: data.videos || [],
-          data: data.data || { games: [], players: [], teams: [] }
-        });
-      })
-      .catch(() => addToast('内容库加载失败，请检查网络连接后刷新页面'));
-  }, [addToast]);
+    try {
+      const stored = localStorage.getItem(PODCAST_SETTINGS_STORAGE_KEY);
+      if (!stored) return;
+      const parsed = JSON.parse(stored) as Partial<PodcastBrandSettings>;
+      setPodcastSettings({
+        showName: parsed.showName?.trim() || DEFAULT_PODCAST_SETTINGS.showName,
+        hostAName: parsed.hostAName?.trim() || DEFAULT_PODCAST_SETTINGS.hostAName,
+        hostBName: parsed.hostBName?.trim() || DEFAULT_PODCAST_SETTINGS.hostBName,
+      });
+    } catch {
+      // ignore invalid local storage
+    }
+  }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadSources = async (retries = 3, delayMs = 1000) => {
+      for (let attempt = 0; attempt < retries; attempt++) {
+        try {
+          const res = await fetch('/api/sources');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!cancelled) {
+            setSources({
+              articles: data.articles || [],
+              images: data.images || [],
+              videos: data.videos || [],
+              data: data.data || { games: [], players: [], teams: [] }
+            });
+          }
+          return;
+        } catch {
+          if (attempt < retries - 1) {
+            await new Promise(r => setTimeout(r, delayMs * (attempt + 1)));
+          }
+        }
+      }
+      if (!cancelled) addToast('内容库加载失败，请检查网络连接后刷新页面');
+    };
+    loadSources();
+    return () => { cancelled = true; };
+  }, [addToast]);
 
   const handleSourceSelect = useCallback((id: string | number, type: SourceType) => {
     const key = `${type}-${id}`;
@@ -111,37 +150,19 @@ const App: React.FC = () => {
 
   const handleSourceDrag = useCallback(() => {}, []);
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    const data = e.dataTransfer.getData('source');
-    if (!data) return;
-
-    const source = JSON.parse(data);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const position = {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top
-    };
-
-    const newNode: WorkflowNode = {
-      id: `source-${source.id}-${Date.now()}`,
-      type: 'source',
-      position,
-      data: { source, sourceType: source.sourceType }
-    };
-
-    setNodes(prev => [...prev, newNode]);
-  }, []);
-
   const handleGenerate = useCallback(async (
     type: string,
-    config: { style?: string; team?: string; voiceStyle?: string; duration?: string; language?: string; additionalInstructions?: string; voiceA?: string; voiceB?: string }
+    config: GenerateConfig
   ) => {
-    if (selectedSourceKeys.length === 0) return;
+    const manualPodcastContent = config.content?.trim() || '';
+    if (type !== 'podcast' && selectedSourceKeys.length === 0) return;
+    if (type === 'podcast' && !manualPodcastContent && selectedSourceKeys.length === 0) return;
 
     setGenerating(true);
+    setGenerationStatus({ phase: 'starting', message: '准备生成...' });
     try {
       if (type === 'article') {
+        setGenerationStatus({ phase: 'generating', message: '正在生成文章...' });
         const articleIds = selectedSourceKeys
           .filter(k => k.startsWith('article-'))
           .map(k => k.split('-')[1]);
@@ -152,7 +173,7 @@ const App: React.FC = () => {
           y: 150 + nodes.length * 100
         };
 
-        const newNode: WorkflowNode = {
+        const newNode = {
           id: `article-${Date.now()}`,
           type: 'article',
           position,
@@ -171,140 +192,228 @@ const App: React.FC = () => {
         };
 
         setOutputs(prev => [newOutput, ...prev]);
-      } else if (type === 'poster') {
-        const platform = config.style || 'xiaohongshu';
-        const posterData = await generatePoster(platform, 'NBA 热点海报', '基于最新赛事资讯自动生成', []);
+      } else if (type === 'image') {
+        // AI-powered image generation using DashScope wanx or Nano Banana
+        setGenerationStatus({ phase: 'prompt', message: `正在生成${config.imageType === 'infographic' ? '信息图' : '海报'}设计提示词...` });
 
-        const newOutput: Output = {
-          id: Date.now(),
-          title: `${platform} 海报`,
-          sources: `${selectedSourceKeys.length} 个来源`,
-          time: '刚刚',
-          type: 'poster',
-          url: posterData?.poster
-        };
-
-        setOutputs(prev => [newOutput, ...prev]);
-      } else if (type === 'podcast') {
-        // Generate podcast script first, then synthesize audio
-        const scriptRes = await fetch('/api/generate', {
+        const genRes = await fetch('/api/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sources: selectedSourceKeys,
-            style: config.style || 'debate',
-            type: 'podcast',
-            language: config.language || '中文',
-            duration: config.duration || 'default',
+            style: config.style,
+            type: 'image',
+            platform: config.style || 'xiaohongshu',
+            imageType: config.imageType || 'infographic',
+            imageModel: config.imageModel || 'nano-banana',
             instructions: config.additionalInstructions || '',
           }),
         });
 
-        if (scriptRes.ok) {
-          const scriptData = await scriptRes.json();
-          const script = scriptData.content || '';
+        if (!genRes.ok) {
+          throw new Error('Image generation failed');
+        }
 
-          // Try TTS synthesis
-          try {
-            const ttsRes = await fetch('/api/tts/dialogue', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                dialogue: [{ speaker: 'A' as const, text: script }],
-                voiceA: config.voiceA || 'Chelsie',
-                voiceB: config.voiceB || 'Ethan',
-                format: 'mp3',
-              }),
-            });
+        setGenerationStatus({ phase: 'image', message: `正在生成${config.imageType === 'infographic' ? '信息图' : '海报'}图像...` });
+        const imageData = await genRes.json();
 
-            if (ttsRes.ok) {
-              const ttsData = await ttsRes.json();
-              const audioUrl = ttsData.audioUrls?.[0] || '';
+        const platformLabels: Record<string, string> = {
+          xiaohongshu: '小红书',
+          x: 'X/Twitter',
+          douyin: '抖音',
+          weibo: '微博',
+        };
 
-              const newOutput: Output = {
-                id: Date.now(),
-                title: `播客 - ${config.style || '辩论'}`,
-                sources: `${selectedSourceKeys.length} 个来源`,
-                time: '刚刚',
-                type: 'podcast',
-                url: audioUrl,
-                content: script,
-              };
+        const imageTypeLabel = config.imageType === 'infographic' ? '信息图' : '海报';
 
-              setOutputs(prev => [newOutput, ...prev]);
-            } else {
-              // TTS failed, still save script
-              const newOutput: Output = {
-                id: Date.now(),
-                title: `播客脚本 - ${config.style || '辩论'}`,
-                sources: `${selectedSourceKeys.length} 个来源`,
-                time: '刚刚',
-                type: 'podcast',
-                content: script,
-              };
-              setOutputs(prev => [newOutput, ...prev]);
-            }
-          } catch {
-            // TTS failed, save script only
+        const newOutput: Output = {
+          id: Date.now(),
+          title: imageData.title || `${platformLabels[config.style || 'xiaohongshu'] || '小红书'} ${imageTypeLabel}`,
+          sources: `${selectedSourceKeys.length} 个来源`,
+          time: '刚刚',
+          type: 'image',
+          url: imageData.imageUrl,
+          content: imageData.prompt,
+          imageType: config.imageType || 'infographic',
+        };
+
+        setOutputs(prev => [newOutput, ...prev]);
+      } else if (type === 'podcast') {
+        let script = manualPodcastContent;
+        let sourcesLabel = '手动输入';
+        let title = '播客';
+
+        if (!script) {
+          setGenerationStatus({ phase: 'script', message: '正在生成播客脚本...' });
+          const scriptRes = await fetch('/api/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sources: selectedSourceKeys,
+              style: config.style || 'debate',
+              type: 'podcast',
+              language: config.language || '中文',
+              duration: config.duration || 'long',
+              instructions: config.additionalInstructions || '',
+              showName: config.showName || podcastSettings.showName,
+              hostAName: config.hostAName || podcastSettings.hostAName,
+              hostBName: config.hostBName || podcastSettings.hostBName,
+            }),
+          });
+
+          if (!scriptRes.ok) {
+            setGenerationStatus(null);
             const newOutput: Output = {
               id: Date.now(),
-              title: `播客脚本 - ${config.style || '辩论'}`,
+              title: '播客 - 功能开发中',
               sources: `${selectedSourceKeys.length} 个来源`,
+              time: '刚刚',
+              type: 'podcast',
+            };
+            setOutputs(prev => [newOutput, ...prev]);
+            return;
+          }
+
+          const scriptData = await scriptRes.json();
+          script = scriptData.content || '';
+          sourcesLabel = `${selectedSourceKeys.length} 个来源`;
+          title = `播客 - ${config.style || '辩论'}`;
+        } else {
+          const firstLine = script
+            .split('\n')
+            .map(line => line.trim())
+            .find(Boolean) || '';
+          title = firstLine
+            .replace(/^[^:：]{1,12}[:：]\s*/, '')
+            .slice(0, 24) || '播客';
+        }
+
+        try {
+          setGenerationStatus({ phase: 'tts', message: '正在合成音频...' });
+          const ttsRes = await fetch('/api/tts/script', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              script,
+              maleVoice: config.voiceB || 'zh_male_m191_uranus_bigtts',
+              femaleVoice: config.voiceA || 'zh_female_shuangkuaisisi_emo_v2_mars_bigtts',
+              showName: config.showName || podcastSettings.showName,
+              hostAName: config.hostAName || podcastSettings.hostAName,
+              hostBName: config.hostBName || podcastSettings.hostBName,
+              format: 'mp3',
+              provider: 'doubao',
+            }),
+          });
+
+          if (ttsRes.ok) {
+            const ttsData = await ttsRes.json();
+            const audioUrl = ttsData.audioUrl || '';
+
+            const newOutput: Output = {
+              id: Date.now(),
+              title,
+              sources: sourcesLabel,
+              time: '刚刚',
+              type: 'podcast',
+              url: audioUrl,
+              content: script,
+            };
+
+            setOutputs(prev => [newOutput, ...prev]);
+          } else {
+            const newOutput: Output = {
+              id: Date.now(),
+              title: `${title} - 脚本`,
+              sources: sourcesLabel,
               time: '刚刚',
               type: 'podcast',
               content: script,
             };
             setOutputs(prev => [newOutput, ...prev]);
           }
-        } else {
+        } catch {
           const newOutput: Output = {
             id: Date.now(),
-            title: '播客 - 功能开发中',
-            sources: `${selectedSourceKeys.length} 个来源`,
+            title: `${title} - 脚本`,
+            sources: sourcesLabel,
             time: '刚刚',
             type: 'podcast',
+            content: script,
           };
           setOutputs(prev => [newOutput, ...prev]);
         }
       } else if (type === 'video') {
-        // Generate video with script from selected source titles
-        const sourceTitles = selectedSourceKeys.map(k => {
-          const parts = k.split('-');
-          return parts.slice(1).join('-');
-        }).join(', ');
+        // AI-powered video generation using DashScope wanx2.1-t2v
+        setGenerationStatus({ phase: 'script', message: '正在生成视频内容描述...' });
 
-        const script = `NBA最新资讯速览：${sourceTitles.slice(0, 100)}`;
-
-        // Generate video
-        const videoRes = await fetch('/api/video/generate', {
+        const videoRes = await fetch('/api/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: 'NBA热点视频',
-            content: script,
-            preset: 'douyin',
+            sources: selectedSourceKeys,
+            style: config.style,
+            type: 'video',
+            platform: config.style || 'douyin',
+            duration: config.duration || 'default',
+            instructions: config.additionalInstructions || '',
           }),
         });
+
+        if (!videoRes.ok) {
+          throw new Error('Video generation failed');
+        }
+
+        setGenerationStatus({ phase: 'video', message: '正在生成视频...' });
         const videoData = await videoRes.json();
 
+        const presetLabels: Record<string, string> = { douyin: '抖音', x: 'X/Twitter', weibo: '微博' };
         const newOutput: Output = {
           id: Date.now(),
-          title: '短视频 - 抖音',
+          title: videoData.title || `短视频 - ${presetLabels[config.style || 'douyin'] || '抖音'}`,
           sources: `${selectedSourceKeys.length} 个来源`,
           time: '刚刚',
           type: 'video',
-          content: script,
-          url: videoData.videoUrl ? `/storage/video/${videoData.videoUrl.split('/').pop()}` : '',
+          content: videoData.script || videoData.prompt,
+          url: videoData.videoUrl,
         };
         setOutputs(prev => [newOutput, ...prev]);
       }
     } catch (error) {
       console.error('Generation error:', error);
+      if (type === 'podcast') {
+        const newOutput: Output = {
+          id: Date.now(),
+          title: `播客 - ${config.style || '辩论'}`,
+          sources: `${selectedSourceKeys.length} 个来源`,
+          time: '刚刚',
+          type: 'podcast',
+          content: '生成失败，请稍后重试',
+        };
+        setOutputs(prev => [newOutput, ...prev]);
+      }
       addToast('生成失败，请稍后重试');
     }
 
     setGenerating(false);
-  }, [selectedSourceKeys, nodes.length, addToast]);
+    setGenerationStatus(null);
+  }, [selectedSourceKeys, sources.articles, addToast, podcastSettings]);
+
+  const persistPodcastSettings = useCallback((nextSettings: PodcastBrandSettings, silent = false) => {
+    const normalized = {
+      showName: nextSettings.showName.trim() || DEFAULT_PODCAST_SETTINGS.showName,
+      hostAName: nextSettings.hostAName.trim() || DEFAULT_PODCAST_SETTINGS.hostAName,
+      hostBName: nextSettings.hostBName.trim() || DEFAULT_PODCAST_SETTINGS.hostBName,
+    };
+    setPodcastSettings(normalized);
+    localStorage.setItem(PODCAST_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
+    if (!silent) {
+      addToast('播客设置已保存', 'success');
+    }
+  }, [addToast]);
+
+  const handleApplyPodcastSettings = useCallback((nextSettings: PodcastBrandSettings) => {
+    persistPodcastSettings(nextSettings, true);
+  }, [persistPodcastSettings]);
 
   // Push card from chat to Studio
   const handlePushToStudio = useCallback((card: GenerativeCard) => {
@@ -357,44 +466,7 @@ const App: React.FC = () => {
     }
   }, []);
 
-  // Workflow save/load + generate
-  const handleWorkflowGenerate = useCallback(async (type: string, sourceId: string, sourceTitle: string): Promise<{ title: string; content?: string; url?: string }> => {
-    if (type === 'article') {
-      const res = await fetch('/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sources: [sourceId], type: 'article', style: 'default' }),
-      });
-      const data = await res.json();
-      return { title: data.title || sourceTitle, content: data.content };
-    } else if (type === 'poster') {
-      const posterRes = await fetch('/api/poster/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ platform: 'xiaohongshu', title: sourceTitle, content: 'NBA 热点', highlights: [] }),
-      });
-      const data = await posterRes.json();
-      return { title: data.title || sourceTitle, url: data.posterDataUrl };
-    } else if (type === 'video') {
-      const res = await fetch('/api/video/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: sourceTitle, content: `NBA热点: ${sourceTitle}`, preset: 'douyin' }),
-      });
-      const data = await res.json();
-      return { title: data.title || sourceTitle, url: data.videoUrl };
-    } else if (type === 'podcast') {
-      const res = await fetch('/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sources: [sourceId], type: 'podcast', style: 'debate' }),
-      });
-      const data = await res.json();
-      return { title: data.title || sourceTitle, content: data.content };
-    }
-    return { title: sourceTitle };
-  }, []);
-
+  // Workflow save/load
   const handleWorkflowSave = useCallback((nodes: Node[], edges: Edge[]) => {
     fetch('/api/workflows', {
       method: 'POST',
@@ -422,16 +494,16 @@ const App: React.FC = () => {
     return null;
   }, []);
 
-  const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; outputType?: string; result?: { content: string; posterDataUrl?: string; videoUrl?: string; hostAAudio?: string; hostBAudio?: string } }) => {
+  const handleTopicGenerated = useCallback((topic: { id: string; title: string; status: string; outputType?: string; result?: { content: string; imageDataUrl?: string; videoUrl?: string; hostAAudio?: string; hostBAudio?: string } }) => {
     if (topic.status === 'completed' && topic.result) {
       const outputType = topic.outputType || 'article';
       let outputTitle = topic.title;
       let outputTypeLabel = 'article';
       let outputUrl = '';
 
-      if (outputType === 'poster') {
-        outputTypeLabel = 'poster';
-        outputUrl = topic.result.posterDataUrl || '';
+      if (outputType === 'image' || outputType === 'poster') {
+        outputTypeLabel = 'image';
+        outputUrl = topic.result.imageDataUrl || '';
       } else if (outputType === 'video') {
         outputTypeLabel = 'video';
         outputUrl = topic.result.videoUrl || '';
@@ -670,11 +742,7 @@ const App: React.FC = () => {
       />
 
       {/* Center Panel - Chat / Workflow */}
-      <div
-        className="flex-1 flex flex-col min-w-0 bg-[#141414] rounded-2xl overflow-hidden border border-white/10"
-        onDrop={centerMode === 'workflow' ? handleDrop : undefined}
-        onDragOver={centerMode === 'workflow' ? (e) => e.preventDefault() : undefined}
-      >
+      <div className="flex-1 flex flex-col min-w-0 bg-[#141414] rounded-2xl overflow-hidden border border-white/10">
         {/* Tab Header */}
         <header className="flex items-center gap-1 p-4">
           <button
@@ -737,16 +805,19 @@ const App: React.FC = () => {
               selectedSourceCount={selectedSourceKeys.length}
               selectedSourceKeys={selectedSourceKeys}
               sources={sources}
+              podcastSettings={podcastSettings}
               onSourceSelect={handleSourceSelect}
               onPushToStudio={handlePushToStudio}
               onCitationHover={handleCitationHover}
+              onOpenStudioModal={(type) => setStudioModalType(type)}
             />
           ) : (
             <WorkflowCanvas
-              onNodeClick={(node) => console.log('Node:', node)}
               onSave={handleWorkflowSave}
               onLoad={handleWorkflowLoad}
-              onGenerate={handleWorkflowGenerate}
+              selectedSourceKeys={selectedSourceKeys}
+              sources={sources}
+              podcastSettings={podcastSettings}
             />
           )}
         </div>
@@ -758,8 +829,13 @@ const App: React.FC = () => {
         onGenerate={handleGenerate}
         outputs={outputs}
         generating={generating}
+        generationStatus={generationStatus}
+        podcastSettings={podcastSettings}
+        onPodcastSettingsChange={handleApplyPodcastSettings}
         onDropCard={handleDropCard}
         onRegenerate={handleRegenerate}
+        modalType={studioModalType}
+        onModalClose={() => setStudioModalType(null)}
       />
     </div>
   );

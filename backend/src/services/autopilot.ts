@@ -2,6 +2,7 @@
 import { prisma } from './database';
 import { getPromptTemplate } from './prompt-templates';
 import { generatePoster, platformPresets } from './poster-gen';
+import { generateImage, ImageGenConfig } from './image-gen';
 import { generateSimpleVideo } from './video_worker';
 import { textToSpeech } from './tts';
 
@@ -12,7 +13,7 @@ export interface Topic {
   sourceIds: string[];
   status: 'pending' | 'generating' | 'completed' | 'failed';
   agent: 'analyst' | 'hupu' | 'creative';
-  outputType: 'article' | 'poster' | 'video' | 'podcast';
+  outputType: 'article' | 'image' | 'video' | 'podcast';
   createdAt: string;
   result?: {
     title: string;
@@ -78,18 +79,12 @@ async function generateTopicInfo(articles: Array<{ caption?: string | null; sour
 
 // Auto-discover topics from recent articles with smart clustering
 export async function discoverTopics(limit = 5): Promise<Topic[]> {
-  const recentArticles = await prisma.newsfeed.findMany({
-    where: {
-      status: 'published',
-      article_type: 'ARTICLE',
-    },
-    orderBy: { time: 'desc' },
-    take: limit * 3,
-  });
+  const { getRecentArticles } = await import('./newsfeed-api');
+  const recentArticles = await getRecentArticles(limit * 3);
 
   if (recentArticles.length === 0) return [];
 
-  const outputTypes: Topic['outputType'][] = ['article', 'poster', 'video', 'podcast'];
+  const outputTypes: Topic['outputType'][] = ['article', 'image', 'video', 'podcast'];
   const agents: Topic['agent'][] = ['analyst', 'creative', 'hupu', 'analyst'];
 
   // Use AI to generate smart topic info
@@ -152,22 +147,21 @@ export async function getTopics(): Promise<Topic[]> {
 }
 
 /**
- * Generate a poster for a topic.
- * Uses AI to generate poster content, then renders via Canvas API.
+ * Generate an image for a topic.
+ * Uses AI to generate image content, then renders via Canvas API or external models.
  */
-async function processPosterTopic(topicId: string, row: Record<string, unknown>): Promise<Topic | null> {
+async function processImageTopic(topicId: string, row: Record<string, unknown>): Promise<Topic | null> {
   const API_KEY = process.env.DASHSCOPE_API_KEY || '';
 
   // Fetch source content
-  const articles = await prisma.newsfeed.findMany({
-    where: { id: { in: row.sourceIds as string[] } }
-  });
+  const { getArticlesByIds } = await import('./newsfeed-api');
+  const articles = await getArticlesByIds(row.sourceIds as string[]);
 
   const sourceContext = articles.map(a =>
     `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`
   ).join('\n\n');
 
-  // Generate poster content via AI
+  // Generate image content via AI
   const prompt = `请根据以下NBA素材，生成一段适合社交媒体的短文案（100字以内），并提取2-3个数据亮点。
 请按以下JSON格式输出：
 {
@@ -200,38 +194,41 @@ ${sourceContext}`;
   const data = await response.json();
   const outputText = data.output?.choices?.[0]?.message?.content || '';
 
-  // Parse poster content
-  let posterContent: { title: string; content: string; highlights: string[] };
+  // Parse image content
+  let imageContent: { title: string; content: string; highlights: string[] };
   try {
     const jsonMatch = outputText.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
-      posterContent = JSON.parse(jsonMatch[0]);
+      imageContent = JSON.parse(jsonMatch[0]);
     } else {
-      posterContent = { title: row.title as string, content: outputText.slice(0, 200), highlights: [] };
+      imageContent = { title: row.title as string, content: outputText.slice(0, 200), highlights: [] };
     }
   } catch {
-    posterContent = { title: row.title as string, content: outputText.slice(0, 200), highlights: [] };
+    imageContent = { title: row.title as string, content: outputText.slice(0, 200), highlights: [] };
   }
 
-  // Default to xiaohongshu platform for autopilot posters
+  // Default to xiaohongshu platform for autopilot images, using infographic type
   const platform = 'xiaohongshu';
+  const imageType: 'infographic' | 'poster' = 'infographic';
   const preset = platformPresets[platform];
 
-  const posterResult = await generatePoster({
+  const imageResult = await generatePoster({
     platform,
-    title: posterContent.title,
-    content: posterContent.content,
-    highlights: posterContent.highlights,
+    title: imageContent.title,
+    content: imageContent.content,
+    highlights: imageContent.highlights,
     accentColor: preset.accentColor,
     backgroundColor: preset.backgroundColor,
+    imageType,
   });
 
   const result = {
-    title: posterContent.title,
-    content: posterContent.content,
-    highlights: posterContent.highlights,
-    posterDataUrl: posterResult.dataUrl,
-    posterPlatform: platform,
+    title: imageContent.title,
+    content: imageContent.content,
+    highlights: imageContent.highlights,
+    imageDataUrl: imageResult.dataUrl,
+    imageType: imageType,
+    imagePlatform: platform,
   };
 
   const updated = await prisma.topic.update({
@@ -244,9 +241,8 @@ ${sourceContext}`;
 
 // Generate video content for a topic
 async function processVideoTopic(topicId: string, row: Record<string, unknown>): Promise<Topic | null> {
-  const articles = await prisma.newsfeed.findMany({
-    where: { id: { in: row.sourceIds as string[] } }
-  });
+  const { getArticlesByIds } = await import('./newsfeed-api');
+  const articles = await getArticlesByIds(row.sourceIds as string[]);
 
   const sourceContext = articles.map(a =>
     `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`
@@ -299,7 +295,7 @@ ${sourceContext}
     videoContent = { title: row.title as string, script: outputText.slice(0, 300), highlights: [] };
   }
 
-  // Generate TTS audio for the script
+  // Generate TTS audio for the video script
   let audioUrl = '';
   try {
     const ttsResult = await textToSpeech(videoContent.script, 'Derek', 'mp3');
@@ -334,9 +330,8 @@ ${sourceContext}
 
 // Generate podcast content for a topic
 async function processPodcastTopic(topicId: string, row: Record<string, unknown>): Promise<Topic | null> {
-  const articles = await prisma.newsfeed.findMany({
-    where: { id: { in: row.sourceIds as string[] } }
-  });
+  const { getArticlesByIds } = await import('./newsfeed-api');
+  const articles = await getArticlesByIds(row.sourceIds as string[]);
 
   const sourceContext = articles.map(a =>
     `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`
@@ -351,8 +346,8 @@ ${sourceContext}
 请按以下JSON格式输出：
 {
   "title": "播客标题",
-  "host_a": "主持人A的台词（开场+主要观点）",
-  "host_b": "主持人B的台词（回应+补充观点）",
+  "host_a": "女主持人的台词（负责开场欢迎、引入话题、主要观点）",
+  "host_b": "男主持人的台词（负责回应、补充观点、对话互动）",
   "highlights": ["精彩观点1", "精彩观点2", "精彩观点3"]
 }`;
 
@@ -389,18 +384,28 @@ ${sourceContext}
     podcastContent = { title: row.title as string, host_a: '', host_b: outputText.slice(0, 200), highlights: [] };
   }
 
-  // Generate TTS for both hosts (alternating voices)
-  let hostAUrl = '';
-  let hostBUrl = '';
+  // Generate TTS using Doubao Podcast TTS (多角色对话)
+  let audioUrl = '';
   try {
-    if (podcastContent.host_a) {
-      const ttsA = await textToSpeech(podcastContent.host_a, 'Ethan', 'mp3');
-      hostAUrl = ttsA.audioUrl;
-    }
-    if (podcastContent.host_b) {
-      const ttsB = await textToSpeech(podcastContent.host_b, 'Chelsie', 'mp3');
-      hostBUrl = ttsB.audioUrl;
-    }
+    const { generatePodcastDoubao } = await import('./tts-doubao');
+    const script = `女主持人：${podcastContent.host_a || ''}\n\n男主持人：${podcastContent.host_b || ''}`;
+    const ttsResult = await generatePodcastDoubao(script, {
+      speakerInfo: {
+        speakers: {
+          '女主持人': {
+            speaker_id: 'zh_female_shuangkuaisisi_emo_v2_mars_bigtts',
+            description: '多情感',
+          },
+          '男主持人': {
+            speaker_id: 'zh_male_dayi_uranus_bigtts',
+            description: '沉稳男声',
+          },
+        },
+        random_order: false,
+      },
+      format: 'mp3',
+    });
+    audioUrl = ttsResult.audioUrl;
   } catch (err) {
     console.error('Podcast TTS failed, continuing with partial audio:', err);
   }
@@ -409,8 +414,7 @@ ${sourceContext}
     title: podcastContent.title,
     content: `${podcastContent.host_a}\n\n${podcastContent.host_b}`,
     highlights: podcastContent.highlights,
-    hostAAudio: hostAUrl,
-    hostBAudio: hostBUrl,
+    audioUrl,
   };
 
   const updated = await prisma.topic.update({
@@ -435,9 +439,9 @@ export async function processTopic(topicId: string): Promise<Topic | null> {
   try {
     const outputType = row.outputType as Topic['outputType'];
 
-    // Handle poster generation
-    if (outputType === 'poster') {
-      return await processPosterTopic(topicId, row);
+    // Handle image generation (includes legacy poster type)
+    if (outputType === 'image' || outputType === ('poster' as any)) {
+      return await processImageTopic(topicId, row);
     }
 
     // Handle video generation
@@ -455,9 +459,8 @@ export async function processTopic(topicId: string): Promise<Topic | null> {
     const MODEL = 'qwen-max';
 
     // Fetch source content
-    const articles = await prisma.newsfeed.findMany({
-      where: { id: { in: row.sourceIds as string[] } }
-    });
+    const { getArticlesByIds } = await import('./newsfeed-api');
+    const articles = await getArticlesByIds(row.sourceIds as string[]);
 
     const sourceContext = articles.map(a =>
       `【${a.source || 'NBA'}】${a.caption || '无标题'}\n内容: ${a.content || a.caption || '(无详细内容)'}`

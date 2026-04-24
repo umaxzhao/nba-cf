@@ -76,19 +76,14 @@ export async function generateQuarterSummaries(gameId: string): Promise<{ quarte
 
   const g = game[0];
 
-  // Find related newsfeed articles
-  const articles = await prisma.newsfeed.findMany({
-    where: {
-      OR: [
-        { caption: { contains: g.home_team_tricode || '' } },
-        { caption: { contains: g.visitor_team_tricode || '' } },
-      ],
-    },
-    orderBy: { time: 'desc' },
-    take: 5,
-  });
+  // Find related newsfeed articles via API search
+  const { searchArticles } = await import('./newsfeed-api');
+  const searchResults = await searchArticles(`${g.home_team_tricode} ${g.visitor_team_tricode}`, 5);
+  const articles = searchResults.length > 0
+    ? searchResults
+    : (await searchArticles(g.home_team_tricode || '', 5));
 
-  const articleContext = articles.map(a => `【${a.source}】${a.caption}`).join('\n');
+  const articleContext = articles.map(a => `【${a.source || 'NBA'}】${a.caption}`).join('\n');
 
   const API_KEY = process.env.DASHSCOPE_API_KEY || '';
   const scoreLine = `${g.visitor_team_tricode} ${g.visitor_score ?? '?'} - ${g.home_score ?? '?'} ${g.home_team_tricode}`;

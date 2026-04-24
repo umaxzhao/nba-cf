@@ -2,23 +2,26 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ChatMessage, SourceType, ArticleSource, ImageSource, VideoSource, GameDataSource, PlayerDataSource, TeamDataSource, AgentType, GenerativeCard, Citation } from '../../types';
-import { chatStream } from '../../services/api';
+import { chatStream, generatePodcastTTS, getTTsVoices } from '../../services/api';
+
+// 本地 GenerateConfig 类型
+interface LocalGenerateConfig {
+  style?: string;
+  ratio?: string;
+  duration?: string;
+  voiceA?: string;
+  voiceB?: string;
+  showName?: string;
+  hostAName?: string;
+  hostBName?: string;
+  content?: string;
+}
 import AgentSelector from '../AgentSelector';
 import GenerativeCardView from '../GenerativeCard';
 import CitationBadge from '../Citation';
 import PixelAvatar from '../PixelAvatar';
 import SessionSelector from '../SessionSelector/SessionSelector';
 import { useVoiceCopilot } from '../../hooks/useVoiceCopilot';
-
-type ContentType = 'chat' | 'article' | 'poster' | 'video' | 'podcast';
-
-const CONTENT_TYPES: { value: ContentType; label: string; icon: string }[] = [
-  { value: 'chat', label: '对话', icon: 'ri-chat-1-line' },
-  { value: 'article', label: '文章', icon: 'ri-article-line' },
-  { value: 'poster', label: '海报', icon: 'ri-image-line' },
-  { value: 'video', label: '视频', icon: 'ri-video-line' },
-  { value: 'podcast', label: '播客', icon: 'ri-mic-line' },
-];
 
 interface ChatPanelProps {
   selectedSourceCount: number;
@@ -36,7 +39,35 @@ interface ChatPanelProps {
   onSourceSelect: (id: string | number, type: SourceType) => void;
   onPushToStudio?: (card: GenerativeCard) => void;
   onCitationHover?: (citation: Citation | null) => void;
+  onOpenStudioModal?: (type: 'article' | 'poster' | 'video' | 'podcast') => void;
+  podcastSettings: {
+    showName: string;
+    hostAName: string;
+    hostBName: string;
+  };
 }
+
+const GENERATE_TYPES: { value: 'article' | 'poster' | 'video' | 'podcast'; label: string; icon: string; color: string }[] = [
+  { value: 'article', label: '文章', icon: 'ri-article-line', color: '#6680FF' },
+  { value: 'poster', label: '海报', icon: 'ri-image-line', color: '#FF6B35' },
+  { value: 'video', label: '视频', icon: 'ri-video-line', color: '#A78BFA' },
+  { value: 'podcast', label: '播客', icon: 'ri-mic-line', color: '#10B981' },
+];
+
+// Poster ratio options
+const POSTER_RATIOS = [
+  { value: '1:1', label: '1:1 方屏' },
+  { value: '9:16', label: '9:16 竖屏' },
+  { value: '16:9', label: '16:9 横屏' },
+  { value: '4:3', label: '4:3 传统' },
+];
+
+// Video duration options
+const VIDEO_DURATIONS = [
+  { value: '15s', label: '15秒' },
+  { value: '30s', label: '30秒' },
+  { value: '60s', label: '60秒' },
+];
 
 function parseMessageContent(rawText: string, sourceList: { id: string | number; sourceType: string; title: string }[]): { text: string; cards: GenerativeCard[]; citations: Citation[] } {
   const cards: GenerativeCard[] = [];
@@ -89,14 +120,19 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   selectedSourceKeys,
   sources,
   onPushToStudio,
-  onCitationHover
+  onCitationHover,
+  onOpenStudioModal,
+  podcastSettings
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as ChatMessage[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Reset any stale audioGenerating state from localStorage
+          return parsed.map(m => ({ ...m, audioGenerating: false, audioError: '' }));
+        }
       }
     } catch { /* ignore */ }
     return [WELCOME_MSG];
@@ -107,14 +143,36 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const [streamingText, setStreamingText] = useState('');
   const [streamingCards, setStreamingCards] = useState<GenerativeCard[]>([]);
   const [agent, setAgent] = useState<AgentType>('analyst');
-  const [contentType, setContentType] = useState<ContentType>('chat');
+  const [podcastSpeakers, setPodcastSpeakers] = useState(2);
+  const [podcastVoices, setPodcastVoices] = useState<{ male: string; female: string }>({
+    male: 'zh_male_m191_uranus_bigtts',
+    female: 'zh_female_shuangkuaisisi_emo_v2_mars_bigtts',
+  });
+  const [doubaoVoices, setDoubaoVoices] = useState<Array<{ id: string; name: string; description: string; gender: 'male' | 'female' }>>([]);
+  const [showVoiceSelector, setShowVoiceSelector] = useState(false);
+  const [voiceSelectorMessageId, setVoiceSelectorMessageId] = useState<string | null>(null);
+  const [voiceSelectorMessageContent, setVoiceSelectorMessageContent] = useState<string>('');
+  const [openDropdown, setOpenDropdown] = useState<'male' | 'female' | null>(null);
+  const [promptDropdown, setPromptDropdown] = useState<string | null>(null);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [historyDraft, setHistoryDraft] = useState('');
+  const [generateType, setGenerateType] = useState<'chat' | 'article' | 'poster' | 'video' | 'podcast'>('chat');
+  const [posterRatio, setPosterRatio] = useState('1:1');
+  const [posterStyle] = useState('xiaohongshu');
+  const [videoDuration, setVideoDuration] = useState('30s');
+  const [videoPreset] = useState('dynamic');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const streamingTextRef = useRef('');
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const voiceCopilot = useVoiceCopilot();
+
+  // Fetch available TTS voices on mount
+  useEffect(() => {
+    getTTsVoices().then(res => {
+      if (res?.doubao) setDoubaoVoices(res.doubao);
+    }).catch(() => {});
+  }, []);
 
   // Cleanup voice resources on unmount
   useEffect(() => {
@@ -167,18 +225,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const handleSendInternal = useCallback(async (text: string) => {
     if (!text.trim() || streaming) return;
 
-    // Prepend content type instruction when not chatting
-    let messageText = text;
-    if (contentType !== 'chat') {
-      const typeLabels: Record<string, string> = {
-        article: '请根据以上要求生成一篇完整的NBA文章。',
-        poster: '请根据以上要求生成适合社交媒体的海报文案。',
-        video: '请根据以上要求生成一段NBA短视频脚本。',
-        podcast: '请根据以上要求生成一段播客/视频脚本。',
-      };
-      messageText = `【内容类型：${contentType}】${text}\n${typeLabels[contentType] || ''}`;
-    }
-
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -203,10 +249,14 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         .filter(k => k.startsWith('article-'))
         .map(k => k.slice('article-'.length));
 
-      await chatStream(messageText, articleIds, agentStyleMap[agent], (chunk) => {
+      await chatStream(text, articleIds, agentStyleMap[agent], (chunk) => {
         setStreamingText(prev => prev + chunk);
         streamingTextRef.current += chunk;
-      }, controller.signal);
+      }, controller.signal, {
+        showName: podcastSettings.showName,
+        hostAName: podcastSettings.hostAName,
+        hostBName: podcastSettings.hostBName,
+      });
 
       // Parse final message for cards and citations
       const finalText = streamingTextRef.current;
@@ -218,7 +268,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         cards: parsed.cards,
         citations: parsed.citations,
         timestamp: Date.now(),
-        agent
+        agent,
       };
       setMessages(prev => [...prev, assistantMessage]);
 
@@ -240,10 +290,38 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     }
 
     setStreaming(false);
-  }, [streaming, contentType, agent, selectedSourceKeys, selectedSourcesList, voiceCopilot]);
+  }, [streaming, agent, selectedSourceKeys, selectedSourcesList, voiceCopilot, podcastSettings]);
 
   const handleSend = async () => {
     if (!inputValue.trim() || streaming) return;
+
+    // 如果选择非对话类型，调用相应的生成功能
+    if (generateType !== 'chat' && onOpenStudioModal) {
+      const config: LocalGenerateConfig = {};
+
+      if (generateType === 'poster') {
+        config.style = posterStyle;
+        config.ratio = posterRatio;
+      } else if (generateType === 'video') {
+        config.duration = videoDuration;
+        config.style = videoPreset;
+      } else if (generateType === 'podcast') {
+        config.content = inputValue.trim();
+        config.voiceA = podcastVoices.female;
+        config.voiceB = podcastVoices.male;
+        config.showName = podcastSettings.showName;
+        config.hostAName = podcastSettings.hostAName;
+        config.hostBName = podcastSettings.hostBName;
+      } else if (generateType === 'article') {
+        config.style = 'default';
+      }
+
+      // 打开 Studio Modal 进行生成
+      onOpenStudioModal(generateType);
+      return;
+    }
+
+    // 对话模式
     await handleSendInternal(inputValue);
   };
 
@@ -262,7 +340,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         cards: parsed.cards,
         citations: parsed.citations,
         timestamp: Date.now(),
-        agent
+        agent,
       }]);
     }
     setStreamingText('');
@@ -309,8 +387,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         setCurrentSessionId(sessionId);
         const loadedMessages = data.session.messages as ChatMessage[];
         if (loadedMessages && loadedMessages.length > 0) {
-          setMessages(loadedMessages);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(loadedMessages));
+          // Reset any stale audioGenerating state
+          const cleaned = loadedMessages.map(m => ({ ...m, audioGenerating: false, audioError: '' }));
+          setMessages(cleaned);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
         } else {
           setMessages([WELCOME_MSG]);
         }
@@ -324,9 +404,120 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     handleNewSession();
   };
 
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [pausedId, setPausedId] = useState<string | null>(null);
+
   const handlePushToStudio = useCallback((card: GenerativeCard) => {
     onPushToStudio?.(card);
   }, [onPushToStudio]);
+
+  const handleGenerateSpeech = useCallback((messageId: string, content: string) => {
+    // If already speaking this message, stop it
+    if (speakingId === messageId) {
+      window.speechSynthesis.cancel();
+      setSpeakingId(null);
+      setPausedId(null);
+      return;
+    }
+
+    // If paused, resume
+    if (pausedId === messageId) {
+      window.speechSynthesis.resume();
+      setPausedId(null);
+      return;
+    }
+
+    // Stop any current speech
+    window.speechSynthesis.cancel();
+    setPausedId(null);
+
+    // Strip markdown and citation markers for cleaner speech
+    const cleanText = content
+      .replace(/#+\s/g, '')
+      .replace(/\*\*/g, '')
+      .replace(/\*/g, '')
+      .replace(/\[(\d+)\]/g, '')
+      .replace(/```[\s\S]*?```/g, '')
+      .trim();
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = 'zh-CN';
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+
+    // Try to pick a Chinese voice
+    const voices = window.speechSynthesis.getVoices();
+    const zhVoice = voices.find(v => v.lang.startsWith('zh'));
+    if (zhVoice) utterance.voice = zhVoice;
+
+    utterance.onstart = () => setSpeakingId(messageId);
+    utterance.onend = () => {
+      setSpeakingId(null);
+      setPausedId(null);
+    };
+    utterance.onerror = () => {
+      setSpeakingId(null);
+      setPausedId(null);
+    };
+
+    setSpeakingId(messageId);
+    window.speechSynthesis.speak(utterance);
+  }, [speakingId, pausedId]);
+
+  const handlePauseSpeech = useCallback((messageId: string) => {
+    window.speechSynthesis.pause();
+    setPausedId(messageId);
+    setSpeakingId(null);
+  }, []);
+
+  const handleGeneratePodcast = useCallback(async (messageId: string, content: string, voices?: { male: string; female: string; speakers: number }) => {
+    setMessages(prev => prev.map(m =>
+      m.id === messageId ? { ...m, audioGenerating: true, audioError: '' } : m
+    ));
+
+    const selectedVoices = voices || podcastVoices;
+
+    try {
+      // Pass content as-is — the /api/tts/script endpoint detects speaker labels
+      // and reads verbatim. Only strip citations [1] since they're not part of the script.
+      const cleanText = content.replace(/\[(\d+)\]/g, '').trim();
+
+      if (!cleanText) {
+        throw new Error('No content to generate audio from');
+      }
+
+      console.log('[ChatPanel] Generating podcast TTS with:', {
+        hostAVoice: selectedVoices.male,
+        hostBVoice: selectedVoices.female,
+        textLength: cleanText.length,
+      });
+
+      const result = await generatePodcastTTS(cleanText, {
+        maleVoice: selectedVoices.male,
+        femaleVoice: selectedVoices.female,
+        showName: podcastSettings.showName,
+        hostAName: podcastSettings.hostAName,
+        hostBName: podcastSettings.hostBName,
+        format: 'mp3',
+      });
+
+      console.log('[ChatPanel] TTS result:', result);
+
+      if (result?.audioUrl) {
+        setMessages(prev => prev.map(m =>
+          m.id === messageId ? { ...m, audioUrl: result.audioUrl, audioGenerating: false, audioError: '' } : m
+        ));
+      } else {
+        throw new Error('No audio URL returned');
+      }
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+      console.error('[ChatPanel] Podcast TTS generation failed:', error);
+      setMessages(prev => prev.map(m =>
+        m.id === messageId ? { ...m, audioGenerating: false, audioError: errorMsg } : m
+      ));
+    }
+  }, [podcastVoices, podcastSettings]);
 
   const renderMessageContent = (msg: ChatMessage) => {
     const parts: React.ReactNode[] = [];
@@ -446,6 +637,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     return parts;
   };
 
+  // Whether the last assistant message has completed (not streaming)
+  const lastMsg = messages[messages.length - 1];
+  const showGenerateBar = !streaming && lastMsg?.role === 'assistant' && lastMsg?.id !== 'welcome';
+
   return (
     <div className="flex flex-col h-full">
       {/* Agent Selector */}
@@ -473,19 +668,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                     <span className="text-[9px] text-[#666666]" style={{ color: agentColor[msg.agent] }}>
                       {msg.agent === 'analyst' ? '数据分析师' : msg.agent === 'hupu' ? '资深球迷' : msg.agent === 'creative' ? '设计狮' : '媒体记者'}
                     </span>
-                    {msg.content.startsWith('【内容类型：') && (() => {
-                      const typeMatch = msg.content.match(/【内容类型：(\w+)】/);
-                      if (!typeMatch) return null;
-                      const type = typeMatch[1];
-                      const typeLabel: Record<string, string> = { article: '文章', poster: '海报', video: '视频', podcast: '播客' };
-                      const typeIcon: Record<string, string> = { article: 'ri-article-line', poster: 'ri-image-line', video: 'ri-video-line', podcast: 'ri-mic-line' };
-                      return (
-                        <span className="text-[8px] px-1.5 py-0.5 rounded bg-white/5 text-[#A0A0A0] flex items-center gap-0.5">
-                          <i className={typeIcon[type] || 'ri-file-text-line'}></i>
-                          {typeLabel[type] || type}
-                        </span>
-                      );
-                    })()}
                   </div>
                 )}
                 <div className={`text-sm leading-relaxed ${
@@ -494,18 +676,114 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                   {renderMessageContent(msg)}
                 </div>
                 {msg.role === 'assistant' && (
-                  <button
-                    onClick={() => navigator.clipboard?.writeText(msg.content)}
-                    className="mt-1 text-[9px] text-[#444] hover:text-[#888] transition-colors"
-                    title="复制内容"
-                  >
-                    <i className="ri-file-copy-line mr-0.5"></i>复制
-                  </button>
+                  <div className="mt-1 flex items-center gap-2">
+                    <button
+                      onClick={() => navigator.clipboard?.writeText(msg.content)}
+                      className="text-[9px] text-[#444] hover:text-[#888] transition-colors"
+                      title="复制内容"
+                    >
+                      <i className="ri-file-copy-line mr-0.5"></i>复制
+                    </button>
+                    {msg.audioGenerating ? (
+                      <span className="text-[9px] text-[#666666]">
+                        <i className="ri-loader-4-line animate-spin mr-0.5"></i>音频生成中...
+                      </span>
+                    ) : msg.audioError ? (
+                      <span className="text-[9px] text-red-400 flex items-center gap-1">
+                        <i className="ri-error-warning-line mr-0.5"></i>生成失败
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setVoiceSelectorMessageId(msg.id);
+                            setVoiceSelectorMessageContent(msg.content);
+                            setShowVoiceSelector(true);
+                          }}
+                          className="text-red-400 hover:text-red-300 underline"
+                        >
+                          重试
+                        </button>
+                      </span>
+                    ) : msg.audioUrl ? (
+                      <>
+                        <audio
+                          src={msg.audioUrl}
+                          controls
+                          className="h-7 rounded-lg my-1 max-w-[250px]"
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const a = document.createElement('a');
+                            a.href = msg.audioUrl || '';
+                            a.download = `播客-${msg.id}.mp3`;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                          }}
+                          className="text-[9px] text-[#6680FF] hover:text-[#8899FF] transition-colors flex items-center gap-0.5"
+                          title="下载音频"
+                        >
+                          <i className="ri-download-line"></i>下载
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setVoiceSelectorMessageId(msg.id);
+                            setVoiceSelectorMessageContent(msg.content);
+                            setShowVoiceSelector(true);
+                          }}
+                          className="text-[9px] text-[#10B981] hover:text-[#34D399] transition-colors flex items-center gap-0.5"
+                          title="重新生成"
+                        >
+                          <i className="ri-refresh-line"></i>重新生成
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {speakingId === msg.id ? (
+                          <button
+                            onClick={() => handlePauseSpeech(msg.id)}
+                            className="text-[9px] text-[#6680FF] hover:text-[#8899FF] transition-colors flex items-center gap-0.5"
+                            title="暂停"
+                          >
+                            <i className="ri-pause-fill"></i>暂停
+                          </button>
+                        ) : pausedId === msg.id ? (
+                          <button
+                            onClick={() => handleGenerateSpeech(msg.id, msg.content)}
+                            className="text-[9px] text-[#6680FF] hover:text-[#8899FF] transition-colors flex items-center gap-0.5"
+                            title="继续"
+                          >
+                            <i className="ri-play-fill"></i>继续
+                          </button>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
           ))}
 
+
+          {/* Generate buttons bar after completed assistant response */}
+          {showGenerateBar && onOpenStudioModal && selectedSourceCount > 0 && (
+            <div className="flex items-center gap-2 py-2 animate-fade-in">
+              <span className="text-[10px] text-[#555] font-medium mr-1">生成</span>
+              {GENERATE_TYPES.map(gt => (
+                <button
+                  key={gt.value}
+                  onClick={() => onOpenStudioModal(gt.value)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium transition-all border border-white/5 hover:border-white/15 active:scale-95"
+                  style={{ color: gt.color, backgroundColor: `${gt.color}10` }}
+                >
+                  <i className={`${gt.icon} text-xs`}></i>
+                  {gt.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Streaming message */}
           {(streaming && streamingText) && (
@@ -582,7 +860,12 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                   }
                 }
               }}
-              placeholder={contentType === 'chat' ? '输入问题... (Cmd+Enter 发送)' : `生成${CONTENT_TYPES.find(c => c.value === contentType)?.label}... (Cmd+Enter 发送)`}
+              placeholder={generateType === 'chat'
+                ? '输入问题... (Cmd+Enter 发送)'
+                : generateType === 'podcast'
+                  ? '输入播客主题或直接粘贴脚本...'
+                  : `输入${generateType === 'article' ? '文章' : generateType === 'poster' ? '海报' : '视频'}相关描述...`
+              }
               className="w-full bg-transparent text-sm outline-none ring-0 focus:ring-0 focus:outline-none border-0 focus:border-0 text-[#A0A0A0] placeholder:text-[#666666] mb-3 resize-none min-h-[24px] max-h-[120px]"
               style={{ height: 'auto' }}
               onInput={(e) => {
@@ -592,29 +875,51 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
               }}
             />
             <div className="flex items-center justify-between gap-2">
-              {/* Left: content type icon-buttons */}
-              <div className="flex items-center gap-0.5">
-                {CONTENT_TYPES.map(ct => (
-                  <button
-                    key={ct.value}
-                    onClick={() => setContentType(ct.value)}
-                    title={ct.label}
-                    className={`relative group w-7 h-7 flex items-center justify-center rounded-lg transition-all ${
-                      contentType === ct.value
-                        ? 'bg-white text-[#0A0A0A]'
-                        : 'text-[#555555] hover:text-[#A0A0A0] hover:bg-white/5'
-                    }`}
+              {/* Left: generate type selector + preferences */}
+              <div className="flex items-center gap-2">
+                {/* Generate Type Selector */}
+                <select
+                  value={generateType}
+                  onChange={(e) => setGenerateType(e.target.value as any)}
+                  className="h-7 px-2 rounded-lg bg-[#1A1A1A] border border-white/10 text-[11px] text-[#A0A0A0] outline-none focus:border-white/20 cursor-pointer appearance-none"
+                  style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23666'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 4px center', backgroundSize: '10px', paddingRight: '16px' }}
+                >
+                  <option value="chat">对话</option>
+                  <option value="article">文章</option>
+                  <option value="poster">海报</option>
+                  <option value="video">视频</option>
+                  <option value="podcast">播客</option>
+                </select>
+
+                {/* Dynamic preferences based on type */}
+                {generateType === 'poster' && (
+                  <select
+                    value={posterRatio}
+                    onChange={(e) => setPosterRatio(e.target.value)}
+                    className="h-7 px-2 rounded-lg bg-[#1A1A1A] border border-white/10 text-[11px] text-[#A0A0A0] outline-none focus:border-white/20 cursor-pointer appearance-none"
+                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23666'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 4px center', backgroundSize: '10px', paddingRight: '16px' }}
                   >
-                    <i className={`${ct.icon} text-xs`}></i>
-                    {/* Tooltip */}
-                    <span className="absolute -top-7 left-1/2 -translate-x-1/2 bg-[#2A2A2A] text-white text-[9px] px-1.5 py-0.5 rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none border border-white/10">
-                      {ct.label}
-                    </span>
-                  </button>
-                ))}
+                    {POSTER_RATIOS.map(r => (
+                      <option key={r.value} value={r.value}>{r.label}</option>
+                    ))}
+                  </select>
+                )}
+
+                {generateType === 'video' && (
+                  <select
+                    value={videoDuration}
+                    onChange={(e) => setVideoDuration(e.target.value)}
+                    className="h-7 px-2 rounded-lg bg-[#1A1A1A] border border-white/10 text-[11px] text-[#A0A0A0] outline-none focus:border-white/20 cursor-pointer appearance-none"
+                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23666'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 4px center', backgroundSize: '10px', paddingRight: '16px' }}
+                  >
+                    {VIDEO_DURATIONS.map(d => (
+                      <option key={d.value} value={d.value}>{d.label}</option>
+                    ))}
+                  </select>
+                )}
 
                 {/* Divider */}
-                <div className="w-px h-4 bg-white/10 mx-1" />
+                <div className="w-px h-4 bg-white/10" />
 
                 {/* Source count badge */}
                 <span className="text-[10px] text-[#555555] px-1">
@@ -684,6 +989,150 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Click-away overlay for prompt dropdown */}
+      {promptDropdown && (
+        <div className="fixed inset-0 z-40" onClick={() => setPromptDropdown(null)} />
+      )}
+
+      {/* Voice Selector Modal */}
+      {showVoiceSelector && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999]" onClick={() => { setShowVoiceSelector(false); setOpenDropdown(null); }}>
+          <div className="bg-[#1A1A1A] border border-white/10 rounded-2xl p-5 w-[380px] shadow-2xl animate-slide-up" onClick={e => e.stopPropagation()}>
+            <div className="text-sm text-[#E0E0E0] font-medium mb-4 flex items-center justify-between">
+              <span>播客音色选择</span>
+              <button onClick={() => setShowVoiceSelector(false)} className="text-[#666] hover:text-white transition-colors">
+                <i className="ri-close-line text-lg"></i>
+              </button>
+            </div>
+
+            {/* Speaker count */}
+            <div className="mb-4">
+              <label className="text-[10px] text-[#666] mb-1.5 block">对话人数</label>
+              <div className="flex gap-1.5">
+                {[1, 2].map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setPodcastSpeakers(n)}
+                    className={`flex-1 text-xs py-1.5 rounded-lg transition-all ${
+                      podcastSpeakers === n
+                        ? 'bg-white text-[#0A0A0A] font-medium'
+                        : 'bg-white/5 text-[#666] hover:text-[#A0A0A0] hover:bg-white/10'
+                    }`}
+                  >
+                    {n === 1 ? '单人' : '双人'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Host A voice */}
+            <div className="mb-3 relative">
+              <label className="text-[10px] text-[#666] mb-1.5 block">主持人 A {podcastSettings.hostAName ? `· ${podcastSettings.hostAName}` : ''}</label>
+              <div
+                onClick={() => setOpenDropdown(openDropdown === 'male' ? null : 'male')}
+                className="w-full text-xs bg-[#2A2A2A] text-[#A0A0A0] rounded-lg px-3 py-2 border border-white/10 outline-none cursor-pointer flex items-center justify-between"
+              >
+                <span>
+                  {(() => {
+                    const selected = doubaoVoices.find(v => v.id === podcastVoices.male);
+                    return selected ? `${selected.name}（${selected.description}）` : '';
+                  })()}
+                </span>
+                <i className={`ri-arrow-down-s-line text-[#666] transition-transform ${openDropdown === 'male' ? 'rotate-180' : ''}`}></i>
+              </div>
+              {openDropdown === 'male' && (
+                <div className="absolute z-[10000] top-full left-0 right-0 mt-1 bg-[#2A2A2A] border border-white/10 rounded-lg max-h-[200px] overflow-y-auto shadow-xl">
+                  {doubaoVoices.map(v => (
+                    <div
+                      key={v.id}
+                      onClick={() => {
+                        setPodcastVoices(prev => ({ ...prev, male: v.id }));
+                        setOpenDropdown(null);
+                      }}
+                      className={`px-3 py-2 text-xs cursor-pointer hover:bg-white/10 transition-colors ${
+                        podcastVoices.male === v.id ? 'text-white bg-white/5' : 'text-[#A0A0A0]'
+                      }`}
+                    >
+                      {v.name}（{v.description} / {v.gender === 'male' ? '男' : '女'}）
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Host B voice (only show for 2 speakers) */}
+            {podcastSpeakers === 2 && (
+              <div className="mb-4 relative">
+                <label className="text-[10px] text-[#666] mb-1.5 block">主持人 B {podcastSettings.hostBName ? `· ${podcastSettings.hostBName}` : ''}</label>
+                <div
+                  onClick={() => setOpenDropdown(openDropdown === 'female' ? null : 'female')}
+                  className="w-full text-xs bg-[#2A2A2A] text-[#A0A0A0] rounded-lg px-3 py-2 border border-white/10 outline-none cursor-pointer flex items-center justify-between"
+                >
+                  <span>
+                    {(() => {
+                      const selected = doubaoVoices.find(v => v.id === podcastVoices.female);
+                      return selected ? `${selected.name}（${selected.description}）` : '';
+                    })()}
+                  </span>
+                  <i className={`ri-arrow-down-s-line text-[#666] transition-transform ${openDropdown === 'female' ? 'rotate-180' : ''}`}></i>
+                </div>
+                {openDropdown === 'female' && (
+                  <div className="absolute z-[10000] top-full left-0 right-0 mt-1 bg-[#2A2A2A] border border-white/10 rounded-lg max-h-[200px] overflow-y-auto shadow-xl">
+                    {doubaoVoices.map(v => (
+                      <div
+                        key={v.id}
+                        onClick={() => {
+                          setPodcastVoices(prev => ({ ...prev, female: v.id }));
+                          setOpenDropdown(null);
+                        }}
+                        className={`px-3 py-2 text-xs cursor-pointer hover:bg-white/10 transition-colors ${
+                          podcastVoices.female === v.id ? 'text-white bg-white/5' : 'text-[#A0A0A0]'
+                        }`}
+                      >
+                        {v.name}（{v.description} / {v.gender === 'male' ? '男' : '女'}）
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="text-[10px] text-[#555] mb-4 pt-2 border-t border-white/5">
+              使用豆包 TTS 2.0 生成对话式播客
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setShowVoiceSelector(false); setOpenDropdown(null); }}
+                className="flex-1 text-xs py-2 rounded-lg bg-white/5 text-[#888] hover:bg-white/10 transition-all"
+              >
+                取消
+              </button>
+              <button
+                onClick={() => {
+                  if (voiceSelectorMessageId) {
+                    handleGeneratePodcast(voiceSelectorMessageId, voiceSelectorMessageContent, {
+                      male: podcastVoices.male,
+                      female: podcastVoices.female,
+                      speakers: podcastSpeakers,
+                    });
+                  }
+                  setShowVoiceSelector(false);
+                  setOpenDropdown(null);
+                  setVoiceSelectorMessageId(null);
+                }}
+                className="flex-1 text-xs py-2 rounded-lg bg-[#10B981] text-white hover:bg-[#059669] transition-all font-medium disabled:opacity-50"
+                disabled={messages.some(m => m.audioGenerating)}
+              >
+                {voiceSelectorMessageId && messages.some(m => m.id === voiceSelectorMessageId && m.audioUrl) ? '重新生成' : '生成播客'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

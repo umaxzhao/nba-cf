@@ -74,6 +74,11 @@ body {
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
 .animate-fade-in {
   animation: fade-in 0.2s ease-out forwards;
 }
@@ -165,7 +170,16 @@ input::placeholder, textarea::placeholder {
 }
 
 .react-flow__node {
-  border-radius: 12px !important;
+  border-radius: 8px !important;
+  transition: box-shadow 0.15s ease;
+}
+
+.react-flow__node:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+}
+
+.react-flow__node.selected {
+  box-shadow: 0 0 0 2px rgba(102, 128, 255, 0.5), 0 4px 16px rgba(0, 0, 0, 0.4) !important;
 }
 
 /* Markdown */

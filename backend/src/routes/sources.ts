@@ -1,5 +1,7 @@
 import express, { Request, Response } from 'express';
 import { getArticles, getImages, getVideos, getAllData, getGameData, getPlayerData, getTeamData } from '../services/database';
+import { getArticleById } from '../services/newsfeed-api';
+import { searchWeb } from '../services/web-search';
 
 const router = express.Router();
 
@@ -22,6 +24,30 @@ router.get('/', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error fetching sources:', error);
     res.status(500).json({ error: 'Failed to fetch sources' });
+  }
+});
+
+router.get('/articles/:id', async (req: Request, res: Response) => {
+  try {
+    const article = await getArticleById(req.params.id);
+    if (!article) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+
+    res.json({
+      id: article.id,
+      type: 'article',
+      platform: article.source || 'NBA',
+      title: article.caption || '无标题',
+      content: article.content || '',
+      author: article.author_text || '',
+      time: article.time,
+      status: article.status || 'published',
+      imageUrl: article.imageUrl || undefined,
+    });
+  } catch (error) {
+    console.error('Error fetching article detail:', error);
+    res.status(500).json({ error: 'Failed to fetch article detail' });
   }
 });
 
@@ -91,6 +117,23 @@ router.get('/videos', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error fetching videos:', error);
     res.status(500).json({ error: 'Failed to fetch videos' });
+  }
+});
+
+// Web search
+router.get('/web-search', async (req: Request, res: Response) => {
+  try {
+    const query = req.query.query as string;
+    if (!query) {
+      return res.status(400).json({ error: 'Missing query parameter' });
+    }
+
+    const limit = parseInt(req.query.limit as string) || 10;
+    const results = await searchWeb(query, limit);
+    res.json(results);
+  } catch (error) {
+    console.error('Error performing web search:', error);
+    res.status(500).json({ error: 'Failed to perform web search' });
   }
 });
 

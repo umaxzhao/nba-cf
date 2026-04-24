@@ -1,0 +1,32 @@
+[
+  {
+    "id": "zh_female_shuangkuaisisi_emo_v2_mars_bigtts",
+    "name": "爽快思思",
+    "audioUrl": "/storage/audio/1ebdb31e-8dd1-4ca6-87ce-3b0af36e2417.mp3"
+  },
+  {
+    "id": "zh_male_m191_uranus_bigtts",
+    "name": "云舟",
+    "audioUrl": "/storage/audio/25575689-d6c5-4b59-ab15-87fb77b4ecd7.mp3"
+  },
+  {
+    "id": "zh_female_vv_uranus_bigtts",
+    "name": "Vivi",
+    "audioUrl": "/storage/audio/18101223-d9a5-4cb9-a909-677baf47af83.mp3"
+  },
+  {
+    "id": "zh_female_cancan_uranus_bigtts",
+    "name": "灿灿",
+    "audioUrl": "/storage/audio/8cbe2d4b-f7f6-4597-91f8-b28329f4b487.mp3"
+  },
+  {
+    "id": "zh_male_dayi_uranus_bigtts",
+    "name": "大壹",
+    "audioUrl": "/storage/audio/76291c07-e051-4b4c-965e-99e78c871e13.mp3"
+  },
+  {
+    "id": "zh_male_liufei_uranus_bigtts",
+    "name": "刘飞",
+    "audioUrl": "/storage/audio/d4616779-4aa8-487a-b2fe-5396f692c9c0.mp3"
+  }
+]

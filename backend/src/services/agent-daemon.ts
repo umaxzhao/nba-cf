@@ -69,7 +69,8 @@ function setAgentPosition(id: AgentId, x: number, y: number) {
 }
 
 async function fetchSources(sourceIds: string[]) {
-  const articles = await prisma.newsfeed.findMany({ where: { id: { in: sourceIds } } });
+  const { getArticlesByIds } = await import('./newsfeed-api');
+  const articles = await getArticlesByIds(sourceIds);
   return articles.map(a =>
     `【${a.source || 'NBA'}】${a.caption || '无标题'}\n${a.content || a.caption || '(无详细内容)'}`
   ).join('\n\n');
@@ -120,11 +121,8 @@ async function crawlerTick() {
 
   setAgentState('crawler', 'working');
 
-  const recentArticles = await prisma.newsfeed.findMany({
-    where: { status: 'published', article_type: 'ARTICLE' },
-    orderBy: { time: 'desc' },
-    take: 15,
-  });
+  const { getRecentArticles } = await import('./newsfeed-api');
+  const recentArticles = await getRecentArticles(15);
 
   // Generate smart topic title using AI
   const titles = recentArticles.slice(0, 3).map(a => a.caption || '').filter(Boolean).join('\n');
@@ -338,10 +336,22 @@ async function podcastScripterTick() {
 
     const result = parseAIResponse(outputText, pendingTopic.title);
 
-    // Generate TTS audio for the podcast script
+    // Generate TTS audio using Doubao Podcast TTS (男声: 大壹 2.0)
     let audioUrl = '';
     try {
-      const ttsResult = await textToSpeech(result.content, 'Ethan', 'mp3');
+      const { generatePodcastDoubao } = await import('./tts-doubao');
+      const ttsResult = await generatePodcastDoubao(result.content, {
+        speakerInfo: {
+          speakers: {
+            '男主持人': {
+              speaker_id: 'zh_male_dayi_uranus_bigtts',
+              description: '沉稳男声',
+            },
+          },
+          random_order: false,
+        },
+        format: 'mp3',
+      });
       audioUrl = ttsResult.audioUrl;
     } catch (e) {
       console.error('[Podcast TTS] Error:', e);
@@ -401,10 +411,13 @@ ${sourceContext}
 
     const result = parseAIResponse(outputText, pendingTopic.title);
 
-    // Generate TTS audio for the script
+    // Generate TTS audio using Doubao TTS (大壹 2.0)
     let audioUrl = '';
     try {
-      const ttsResult = await textToSpeech(result.content, 'Derek', 'mp3');
+      const { generateScriptTTS } = await import('./tts-doubao');
+      const ttsResult = await generateScriptTTS(result.content, {
+        '旁白': 'zh_male_dayi_uranus_bigtts',
+      });
       audioUrl = ttsResult.audioUrl;
     } catch (e) {
       console.error('[Video TTS] Error:', e);

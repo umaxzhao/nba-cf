@@ -6,6 +6,9 @@ interface ChatRequest {
   sourceIds?: string[];
   style?: 'default' | 'hupu' | 'espn' | 'viral' | 'media';
   agent?: 'analyst' | 'hupu' | 'creative' | 'media';
+  showName?: string;
+  hostAName?: string;
+  hostBName?: string;
 }
 
 const router = express.Router();
@@ -13,14 +16,14 @@ const router = express.Router();
 // Non-streaming chat
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { message, sourceIds, style, agent } = req.body as ChatRequest;
+    const { message, sourceIds, style, agent, showName, hostAName, hostBName } = req.body as ChatRequest;
 
     if (!message) {
       return res.status(400).json({ error: 'Message is required' });
     }
 
     const resolvedStyle = agent || style || 'default';
-    const response = await chatWithAI(message, sourceIds || [], resolvedStyle);
+    const response = await chatWithAI(message, sourceIds || [], resolvedStyle, { showName, hostAName, hostBName });
     res.json({ response });
   } catch (error) {
     console.error('Chat error:', error);
@@ -31,7 +34,7 @@ router.post('/', async (req: Request, res: Response) => {
 // Streaming chat (SSE)
 router.post('/stream', async (req: Request, res: Response) => {
   try {
-    const { message, sourceIds, style, agent } = req.body as ChatRequest;
+    const { message, sourceIds, style, agent, showName, hostAName, hostBName } = req.body as ChatRequest;
 
     if (!message) {
       return res.status(400).json({ error: 'Message is required' });
@@ -44,7 +47,7 @@ router.post('/stream', async (req: Request, res: Response) => {
 
     await chatWithAIStream(message, sourceIds || [], resolvedStyle, (chunk) => {
       res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
-    });
+    }, { showName, hostAName, hostBName });
 
     res.write('data: [DONE]\n\n');
     res.end();
@@ -57,7 +60,7 @@ router.post('/stream', async (req: Request, res: Response) => {
 // Streaming chat with card support (SSE)
 router.post('/stream-cards', async (req: Request, res: Response) => {
   try {
-    const { message, sourceIds, style, agent } = req.body as ChatRequest;
+    const { message, sourceIds, style, agent, showName, hostAName, hostBName } = req.body as ChatRequest;
 
     if (!message) {
       return res.status(400).json({ error: 'Message is required' });
@@ -70,7 +73,7 @@ router.post('/stream-cards', async (req: Request, res: Response) => {
 
     await chatWithAIAndCards(message, sourceIds || [], resolvedStyle, (data) => {
       res.write(`data: ${JSON.stringify(data)}\n\n`);
-    });
+    }, { showName, hostAName, hostBName });
 
     res.write('data: {"done":true}\n\n');
     res.end();

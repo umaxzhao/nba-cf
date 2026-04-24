@@ -1,7 +1,7 @@
-# NBA Content Factory — 产品需求文档 (PRD) v6.0
+# NBA Content Factory — 产品需求文档 (PRD) v7.0
 
-> 最后更新：2026-04-11
-> 变更：v5.0 → v6.1，Phase 3/4/5/6 全部完成，100% 交付
+> 最后更新：2026-04-18
+> 变更：v6.0 → v7.0，产品从“内容工厂”升级为“NotebookLM 式 NBA 知识工作台”
 
 ---
 
@@ -10,13 +10,13 @@
 NBA Content Factory 是面向中文 NBA 内容创作者的 **AI 原生内容自动化工厂**。产品整合全网 NBA 资讯、数据与社交趋势，实现从"热点发现"到"多格式内容生成"的全链路自动化。
 
 ### 核心理念
-**N-to-1 Synthesis**：多维素材 → 一次 AI 对话 → 多格式产出（文章 / 海报 / 视频 / 播客）
+**Notebook-to-Output**：一个主题 Notebook → 持续积累资料与笔记 → 反复问答与追问 → 多格式产出（文章 / 海报 / 视频 / 播客）
 
 ### 当前阶段定位
-**Phase 3/4/5 全部完成，进入智能增强阶段。** 核心交互链路（发现→对话→生成）已闭环，全部工厂（文章/海报/视频/播客）已实现，下一阶段聚焦：
-1. 智能洞察（Insight Engine 已上线）
-2. 内容日历与赛程联动（已上线）
-3. 比赛日模式与 Voice Copilot（已实现）
+**Phase 3/4/5/6 全部完成，进入 NotebookLM 化阶段。** 核心交互链路（发现→对话→生成）已闭环，全部工厂（文章/海报/视频/播客）已实现，下一阶段聚焦：
+1. Notebook 作为主对象，统一资料、笔记、问答、生成
+2. 资料摘要 / 推荐问题 / 时间线 / 变化检测
+3. 音频概览与主题化知识沉淀
 
 ---
 
@@ -27,6 +27,7 @@ NBA Content Factory 是面向中文 NBA 内容创作者的 **AI 原生内容自�
 | **内容博主** | 小红书/微博/抖音运营 NBA 账号 | 快速跟进热点，降低原创成本 |
 | **体育媒体编辑** | 垂类媒体赛事分析与数据报道 | 深度数据挖掘，标准化工作流 |
 | **球迷创作者** | 兴趣驱动的个人创作者 | 零门槛产出，社区风格表达 |
+| **研究型创作者** | 专注球队 / 球员 / 交易专题的深度用户 | 围绕一个主题持续追问、积累笔记、复用证据 |
 
 ---
 
@@ -36,6 +37,7 @@ NBA Content Factory 是面向中文 NBA 内容创作者的 **AI 原生内容自�
 - **不做**内容分发渠道（只负责生成和导出）
 - **不做**视频直播功能
 - **不做**UGC 社区 / 用户间内容分享
+- **不做**脱离资料上下文的泛聊型 AI 助手
 
 ---
 
@@ -47,6 +49,7 @@ NBA Content Factory 是面向中文 NBA 内容创作者的 **AI 原生内容自�
 | **海报工厂** | 热点素材 + 平台规格 | 1 张可导出海报（4 平台）| ✅ 已实现 |
 | **视频工厂** | 多段生肉/高光素材 | 1 个快节奏集锦视频 | ✅ 已实现 |
 | **播客工厂** | 全维度素材 | 1 个双人对谈播客音频 | ✅ 已实现 |
+| **Notebook 工作台** | 主题资料 + 笔记 + 追问 | 1 个可持续更新的主题知识本 | 🔄 新增 |
 
 ---
 
@@ -56,50 +59,66 @@ NBA Content Factory 是面向中文 NBA 内容创作者的 **AI 原生内容自�
 - **像素编辑部**：AI Agent 以动画小人在像素工位间走动
 - **Bento Glassmorphism**：Bento Grid + 毛玻璃，0px shadow + 10% 透明度边框
 
-### 5.2 用户旅程（四步闭环）
+### 5.2 用户旅程（Notebook 四步闭环）
 
 ```
-发现素材  →  构建上下文  →  AI 对话创作  →  一键生成产出
-（左侧）       （勾选）        （中间）          （右侧）
+创建 Notebook  →  导入资料并摘要  →  追问与沉淀笔记  →  生成与导出
+（主题容器）        （资料组织）         （知识工作）         （内容分发）
 ```
 
 | 步骤 | 面板 | 核心交互 |
 | :--- | :--- | :--- |
-| **1. 发现** | SourceVault | Tab 切换（文章/图片/视频/数据），毛玻璃浮层预览 |
-| **2. 选择** | 勾选素材 | 选中项 → Context Tag 出现在 ChatPanel 顶部 |
-| **3. 对话** | ChatPanel | 三角色 Agent 切换，Generative UI 卡片，Citation 溯源 |
-| **4. 生成** | StudioPanel | "Push to Studio" → Bento Grid 文章/海报/音频卡片 |
+| **1. 创建** | Notebook 入口 | 选择主题模板：比赛复盘 / 球员追踪 / 球队分析 / 交易专题 |
+| **2. 导入** | SourceVault | Tab 切换（文章/图片/视频/数据），资料进入当前 Notebook |
+| **3. 工作** | Notebook Workspace / ChatPanel | AI 摘要、推荐问题、引用回答、用户笔记沉淀 |
+| **4. 产出** | StudioPanel | "Push to Studio" → 文章 / 海报 / 视频 / 播客导出 |
 
 ---
 
 ## 6. 功能模块 (Functional Modules)
 
-### 6.1 SourceVault — 内容素材库 ✅
+### 6.1 Notebook System — 主题知识本 ✅/🔄
+- 一个 Notebook 对应一个明确主题：比赛、球员、球队、交易、赛季节点
+- Notebook 统一承载来源、笔记、问题、时间线与输出
+- 支持模板化创建：赛后复盘 / 赛前前瞻 / 球员追踪 / 专题分析
+- 支持 Notebook 级别的导出、复用和版本迭代
+
+### 6.2 SourceVault — 内容素材库 ✅
 - 多 Tab 浏览（文章 / 图片 / 视频 / 数据）
 - 关键词搜索 + 平台过滤
-- 多选勾选，构建 AI 上下文
+- 多选勾选，加入当前 Notebook
 - SourceDetail 16:9 封面图预览
 
-### 6.2 ChatPanel — 智能对话中心 ✅
+### 6.3 Notebook Workspace / ChatPanel — 智能工作区 ✅/🔄
+- **Notebook Brief**：自动生成主题概览、关键结论、争议点、推荐追问
+- **Suggested Questions**：根据资料自动生成高质量追问
 - **三角色 Agent**：硬核分析师 / 虎扑老哥 / 创意生产者
 - **像素 Avatar 状态机**：Idle / Thinking / Working 三态动画
 - **Generative UI 卡片**：数据对比条、雷达图、总结卡、文章摘要
 - **Citation 溯源**：`[1][2]` 标记 + hover 跨面板高亮
 - SSE 流式输出 + 多行输入 + Cmd+Enter + 历史导航
+- 用户笔记沉淀：将关键判断存入 Notebook Notes，供后续生成复用
 
-### 6.3 StudioPanel — 创作产出中心 ✅
+### 6.4 StudioPanel — 创作产出中心 ✅
 - Bento Grid 展示产出资产
 - 海报生成器：Canvas API，4 平台规格
 - 任务队列与历史产出
 - 一键导出（dataURL / base64）
 
-### 6.4 AutopilotPanel — 自动化编辑部 ✅
+### 6.5 Notebook Intelligence — 资料增强层 🔄
+- Source Summaries：每条来源先摘要再进入对话
+- Timeline View：按时间线展示比赛、伤病、舆情与交易变化
+- Change Detection：自动提示结论变化与数据趋势反转
+- Source Gap Finder：提示还缺哪些资料，帮助补齐 Notebook 上下文
+- Audio Overview：将 Notebook 一键转成播客式语音概览
+
+### 6.6 AutopilotPanel — 自动化编辑部 ✅
 - 自动发现热点选题（24/7 监控）
 - 一键 / 批量触发内容生成
 - 5s 轮询实时状态
 - **当前状态**：支持文章/海报/视频/播客四种输出格式，5个 Agent 自主运转
 
-### 6.5 WorkflowCanvas — 可视化工作流 ✅
+### 6.7 WorkflowCanvas — 可视化工作流 ✅
 - ReactFlow 基础架构已搭建
 - **节点连线**：Handle + 拖拽连接 ✅
 - **数据流向**：动画箭头 + MiniMap ✅
@@ -133,6 +152,9 @@ NBA Content Factory 是面向中文 NBA 内容创作者的 **AI 原生内容自�
 | Citation 溯源准确率 | ≥ 90% | ✅ 已实现（流式实时解析 + renderStreamingText）|
 | Autopilot 日均自动任务 | ≥ 10 条热点选题 | ⬜ 待上线后统计 |
 | 测试覆盖率 | ≥ 70% 关键组件 | ✅ 51 用例，8 测试文件 |
+| Notebook Brief 生成耗时 | < 5s（主题资料汇总）| ⬜ 待测量 |
+| Notebook 推荐问题命中率 | ≥ 80% 用户会点开 | ⬜ 待测量 |
+| 单 Notebook 持续引用来源数 | ≥ 10 条资料复用 | ⬜ 待测量 |
 
 ---
 
@@ -202,6 +224,19 @@ NBA Content Factory 是面向中文 NBA 内容创作者的 **AI 原生内容自�
 | T6.2 | 🎨 | 内容日历：可视化日历 + 赛程联动 | Phase 4 工作流 | ✅ 已实现 |
 | T6.3 | 🧠 | Insight Engine：数据异常 / 里程碑自动检测 | Phase 5 数据处理 | ✅ 已实现 |
 | T6.4 | 🤖 | Voice Copilot：语音指令 + 播客实时微调 | Phase 5 TTS | ✅ 已实现（浏览器原生语音API）|
+
+### Phase 7：NotebookLM 化工作台 🔄 规划中
+
+> 目标：让产品从“素材驱动的内容工厂”升级为“围绕单个主题持续生长的知识工作台”
+
+| ID | 类型 | 任务 | 验收标准 | 预估 | 状态 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| T7.1 | 🗄️ | **Notebook 数据模型**：新增 notebooks / notebook_sources / notebook_notes / notebook_questions / notebook_outputs | 可创建、绑定、查询一个主题 Notebook | 2d | ⬜ |
+| T7.2 | ✨ | **Notebook Brief**：自动生成主题摘要、关键结论、争议点、推荐追问 | 打开 Notebook 即可看到一页总览 | 2d | ⬜ |
+| T7.3 | 🎨 | **Suggested Questions**：根据资料自动生成可追问的问题列表 | 每个 Notebook 至少给出 5 条高质量问题 | 1d | ⬜ |
+| T7.4 | 🧠 | **Timeline / Change Detection**：按时间线组织资料并提示变化点 | 能识别趋势变化、伤病、交易、舆情节点 | 3d | ⬜ |
+| T7.5 | 🎨 | **Notebook Notes**：支持人工笔记沉淀并参与后续生成 | 用户笔记可被引用和复用 | 2d | ⬜ |
+| T7.6 | 🤖 | **Audio Overview**：将 Notebook 生成播客式语音概览 | 一键生成 2-5 分钟主题音频 | 2d | ⬜ |
 
 ---
 

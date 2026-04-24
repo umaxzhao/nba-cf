@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArticleSource, ImageSource, VideoSource, DataSource, GameDataSource, PlayerDataSource, TeamDataSource } from '../../types';
+import { getArticleDetail } from '../../services/api';
 
 interface SourceDetailProps {
   source: ArticleSource | ImageSource | VideoSource | DataSource;
@@ -16,6 +17,46 @@ const SourceDetail: React.FC<SourceDetailProps> = ({
   onSelect,
   isSelected
 }) => {
+  const [articleContent, setArticleContent] = useState(
+    type === 'article' && 'content' in source ? (source as ArticleSource).content || '' : ''
+  );
+  const [articleAuthor, setArticleAuthor] = useState(
+    type === 'article' && 'author' in source ? (source as ArticleSource).author || '' : ''
+  );
+  const [loadingArticle, setLoadingArticle] = useState(false);
+
+  useEffect(() => {
+    if (type !== 'article') return;
+
+    const articleSource = source as ArticleSource;
+    if (articleSource.content) {
+      setArticleContent(articleSource.content);
+      setArticleAuthor(articleSource.author || '');
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingArticle(true);
+    getArticleDetail(articleSource.id)
+      .then((detail) => {
+        if (cancelled) return;
+        setArticleContent(detail.content || '');
+        setArticleAuthor(detail.author || articleSource.author || '');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setArticleContent(articleSource.summary || '');
+        setArticleAuthor(articleSource.author || '');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingArticle(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [source, type]);
+
   const getTypeInfo = () => {
     switch (type) {
       case 'article':
@@ -88,17 +129,17 @@ const SourceDetail: React.FC<SourceDetailProps> = ({
           )}
 
           {/* Author */}
-          {'author' in source && (
+          {type === 'article' && (articleAuthor || ('author' in source && source.author)) && (
             <div className="flex items-center gap-2 text-xs">
               <i className="ri-user-line text-[#666666]"></i>
-              <span className="text-[#A0A0A0]">{source.author}</span>
+              <span className="text-[#A0A0A0]">{articleAuthor || (source as ArticleSource).author}</span>
             </div>
           )}
 
           {/* Content */}
-          {'content' in source && (
+          {type === 'article' && (
             <div className="text-[13px] text-[#A0A0A0] leading-relaxed whitespace-pre-line">
-              {source.content}
+              {loadingArticle ? '正文加载中...' : (articleContent || ('summary' in source ? source.summary : '') || '暂无正文')}
             </div>
           )}
 

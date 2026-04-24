@@ -195,11 +195,11 @@ const TaskPanel: React.FC<TaskPanelProps> = ({
 
                 {topic.result && topic.status === 'completed' && (
                   <div className="mt-3 overflow-hidden rounded-xl bg-black/40 border border-white/5 group/content">
-                    {topic.outputType === 'poster' && topic.result.posterDataUrl ? (
+                    {(topic.outputType === 'image' || topic.outputType === 'poster') && topic.result.imageDataUrl ? (
                       <div className="relative">
                         <img
-                          src={topic.result.posterDataUrl}
-                          alt="Poster"
+                          src={topic.result.imageDataUrl}
+                          alt="Image"
                           className="w-full h-auto object-cover max-h-48"
                         />
                         <div className="absolute top-2 right-2 opacity-0 group-hover/content:opacity-100 transition-opacity">

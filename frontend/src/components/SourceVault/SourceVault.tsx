@@ -32,7 +32,7 @@ const SourceVault: React.FC<SourceVaultProps> = ({
   const [platformFilter, setPlatformFilter] = useState<string>('All');
   const [detailSource, setDetailSource] = useState<{
     source: ArticleSource | ImageSource | VideoSource | DataSource;
-    type: SourceType;
+    type: 'article' | 'image' | 'video' | 'data';
   } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -80,6 +80,10 @@ const SourceVault: React.FC<SourceVaultProps> = ({
         return ['All', 'NBA', 'YouTube', 'X'];
       case 'data':
         return ['All', 'NBA Stats', 'ESPN Stats', 'BR Data'];
+      case 'web':
+        return ['All', 'Google', 'Bing'];
+      default:
+        return ['All'];
     }
   };
 

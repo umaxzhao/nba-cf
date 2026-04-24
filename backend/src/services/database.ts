@@ -8,6 +8,7 @@ export interface ArticleSource {
   platform: string;
   title: string;
   content?: string;
+  summary?: string;
   author?: string;
   time: string;
   status: string;
@@ -198,48 +199,34 @@ export async function getAllData(limit = 20): Promise<{
   return { games, players, teams };
 }
 
-// 获取文章列表
-export async function getArticles(limit = 20, offset = 0): Promise<ArticleSource[]> {
-  const articles = await prisma.newsfeed.findMany({
-    where: {
-      status: 'published',
-      article_type: 'ARTICLE',
-    },
-    orderBy: { time: 'desc' },
-    take: limit,
-    skip: offset,
-  });
+// 获取文章列表 — 改为从 NewsFeed API 获取
+export async function getArticles(limit = 20, _offset = 0): Promise<ArticleSource[]> {
+  const { getRecentArticles } = await import('./newsfeed-api');
+  const articles = await getRecentArticles(limit);
 
   return articles.map((article) => ({
-    id: article.id, // 使用数据库真实主键
+    id: article.id,
     type: 'article' as const,
     platform: article.source || 'NBA',
     title: article.caption || '无标题',
-    content: article.content || undefined,
+    summary: article.content ? article.content.replace(/\s+/g, ' ').slice(0, 160) : undefined,
     author: article.author_text || undefined,
     time: formatTime(article.time),
     status: article.status || 'published',
     iconClass: 'ri-article-line',
     thumbColor: getPlatformColor(article.source || 'NBA'),
-    sourceUrl: article.source_url || undefined,
+    sourceUrl: undefined,
     imageUrl: article.imageUrl || undefined,
   }));
 }
 
-// 获取图片列表
-export async function getImages(limit = 20, offset = 0): Promise<ImageSource[]> {
-  const articles = await prisma.newsfeed.findMany({
-    where: {
-      status: 'published',
-      imageUrl: { not: null },
-    },
-    orderBy: { time: 'desc' },
-    take: limit,
-    skip: offset,
-  });
+// 获取图片列表 — 改为从 NewsFeed API 获取
+export async function getImages(limit = 20, _offset = 0): Promise<ImageSource[]> {
+  const { getImageArticles } = await import('./newsfeed-api');
+  const articles = await getImageArticles(limit);
 
   return articles.map((article) => ({
-    id: article.id, // 使用数据库真实主键
+    id: article.id,
     type: 'image' as const,
     platform: article.source || 'Getty',
     title: article.caption || 'NBA图片',
@@ -249,21 +236,13 @@ export async function getImages(limit = 20, offset = 0): Promise<ImageSource[]> 
   }));
 }
 
-// 获取视频列表
-export async function getVideos(limit = 20, offset = 0): Promise<VideoSource[]> {
-  // 从 newsfeed 中获取有视频的内容
-  const articles = await prisma.newsfeed.findMany({
-    where: {
-      status: 'published',
-      videoUrl: { not: null },
-    },
-    orderBy: { time: 'desc' },
-    take: limit,
-    skip: offset,
-  });
+// 获取视频列表 — 改为从 NewsFeed API 获取
+export async function getVideos(limit = 20, _offset = 0): Promise<VideoSource[]> {
+  const { getVideoArticles } = await import('./newsfeed-api');
+  const articles = await getVideoArticles(limit);
 
   return articles.map((article) => ({
-    id: article.id, // 使用数据库真实主键
+    id: article.id,
     type: 'video' as const,
     platform: article.source || 'NBA',
     title: article.caption || 'NBA视频',

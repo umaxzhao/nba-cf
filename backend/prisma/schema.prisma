@@ -194,13 +194,13 @@ model AgentMemory {
 
 // 聊天会话历史
 model ChatSession {
-  id        String   @id
-  title     String   @db.VarChar(500)
-  messages  Json
-  sourceIds String[] @map("source_ids")
-  agent     String   @default("analyst") @db.VarChar(20)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id         String   @id
+  title      String   @db.VarChar(500)
+  messages   Json
+  sourceIds  String[] @map("source_ids")
+  agent      String   @default("analyst") @db.VarChar(20)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([updatedAt(sort: Desc)])
   @@map("chat_sessions")
@@ -218,3 +218,37 @@ model Workflow {
   @@index([updatedAt(sort: Desc)])
   @@map("workflows")
 }
+
+// 工作流执行记录
+model WorkflowRun {
+  id          String   @id
+  workflowId  String   @map("workflow_id") @db.VarChar(100)
+  status      String   @default("running") @db.VarChar(20)
+  trigger     String   @default("manual") @db.VarChar(20)
+  startedAt   DateTime @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  error       String?  @db.VarChar(1000)
+
+  @@index([workflowId])
+  @@index([startedAt(sort: Desc)])
+  @@map("workflow_runs")
+}
+
+// 节点执行结果
+model NodeExecution {
+  id        String   @id
+  runId     String   @map("run_id") @db.VarChar(100)
+  nodeId    String   @map("node_id") @db.VarChar(200)
+  nodeType  String   @map("node_type") @db.VarChar(30)
+  status    String   @default("running") @db.VarChar(20)
+  inputData Json?    @map("input_data")
+  outputData Json?   @map("output_data")
+  error     String?  @db.VarChar(1000)
+  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  @@index([runId])
+  @@index([nodeId])
+  @@map("node_executions")
+}
+

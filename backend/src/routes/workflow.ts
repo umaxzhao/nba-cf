@@ -1,5 +1,7 @@
 import express, { Request, Response } from 'express';
 import { prisma } from '../services/database';
+import { generateArticle, generatePodcastScript } from '../services/article-gen';
+import { generatePodcastDoubao } from '../services/tts-doubao';
 
 const router = express.Router();
 
@@ -93,6 +95,132 @@ router.delete('/:id', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Delete workflow error:', error);
     res.status(500).json({ error: 'Failed to delete workflow' });
+  }
+});
+
+// ── Workflow Execution ──
+
+// Execute a single node step
+router.post('/execute', async (req: Request, res: Response) => {
+  try {
+    const { step, sourceIds, articleConfig, podcastConfig, articleContent } = req.body;
+
+    if (!step) {
+      return res.status(400).json({ error: 'step is required' });
+    }
+
+    if (step === 'article') {
+      if (!sourceIds || sourceIds.length === 0) {
+        return res.status(400).json({ error: 'sourceIds are required for article step' });
+      }
+
+      const article = await generateArticle(
+        sourceIds,
+        articleConfig?.style || 'default'
+      );
+      return res.json(article);
+    }
+
+    if (step === 'podcast') {
+      if (!articleContent) {
+        return res.status(400).json({ error: 'articleContent is required for podcast step' });
+      }
+
+      // Step 1: Generate podcast script from article content
+      const script = await generatePodcastScript(articleContent, {
+        format: podcastConfig?.format,
+        language: podcastConfig?.language,
+        duration: podcastConfig?.duration,
+        instructions: podcastConfig?.instructions,
+        showName: podcastConfig?.showName,
+        hostAName: podcastConfig?.hostAName,
+        hostBName: podcastConfig?.hostBName,
+      });
+
+      // Step 2: Synthesize audio with Doubao TTS
+      const speakerInfo = podcastConfig?.speakers === 2
+        ? { speakers: [podcastConfig.maleVoice, podcastConfig.femaleVoice] }
+        : undefined;
+
+      const ttsResult = await generatePodcastDoubao(script, {
+        speakerInfo,
+        format: 'mp3',
+      });
+
+      return res.json({
+        script,
+        audioUrl: ttsResult.audioUrl,
+        duration: ttsResult.duration,
+      });
+    }
+
+    return res.status(400).json({ error: `Invalid step: ${step}` });
+  } catch (error) {
+    console.error('Workflow execute error:', error);
+    res.status(500).json({ error: 'Failed to execute workflow step' });
+  }
+});
+
+import { executeWorkflow, getWorkflowRuns, getRunDetail } from '../services/workflow-engine';
+import { getWorkflowTemplates, createWorkflowFromTemplate } from '../services/workflow-templates';
+
+// ── Workflow Execution (Full DAG run) ──
+
+// Trigger a full workflow execution
+router.post('/:id/run', async (req: Request, res: Response) => {
+  try {
+    const { onError, trigger } = req.body;
+    const runId = await executeWorkflow(req.params.id, { onError, trigger });
+    res.json({ runId, status: 'running' });
+  } catch (error: any) {
+    console.error('Workflow run error:', error);
+    res.status(500).json({ error: error.message || 'Workflow execution failed' });
+  }
+});
+
+// Get execution history for a workflow
+router.get('/:id/runs', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 20;
+    const runs = await getWorkflowRuns(req.params.id, limit);
+    res.json({ runs });
+  } catch (error) {
+    console.error('Get workflow runs error:', error);
+    res.status(500).json({ error: 'Failed to get workflow runs' });
+  }
+});
+
+// Get detail of a single run
+router.get('/:id/runs/:runId', async (req: Request, res: Response) => {
+  try {
+    const detail = await getRunDetail(req.params.runId);
+    if (!detail) return res.status(404).json({ error: 'Run not found' });
+    res.json(detail);
+  } catch (error) {
+    console.error('Get run detail error:', error);
+    res.status(500).json({ error: 'Failed to get run detail' });
+  }
+});
+
+// ── Workflow Templates ──
+
+// List available templates
+router.get('/templates', async (req: Request, res: Response) => {
+  try {
+    const templates = getWorkflowTemplates();
+    res.json({ templates });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to get templates' });
+  }
+});
+
+// Create a workflow from a template
+router.post('/templates/:templateId', async (req: Request, res: Response) => {
+  try {
+    const result = await createWorkflowFromTemplate(req.params.templateId);
+    res.json(result);
+  } catch (error: any) {
+    res.status(400).json({ error: error.message || 'Failed to create workflow from template' });
   }
 });
 

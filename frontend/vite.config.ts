@@ -8,8 +8,12 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:5021',
-        changeOrigin: true
-      }
-    }
+        changeOrigin: true,
+      },
+      '/storage': {
+        target: 'http://localhost:5021',
+        changeOrigin: true,
+      },
+    },
   }
 });

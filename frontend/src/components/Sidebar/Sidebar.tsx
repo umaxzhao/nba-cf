@@ -36,10 +36,7 @@ const TopNav: React.FC<TopNavProps> = ({ activeNav, onNavChange }) => {
         ))}
       </nav>
 
-      {/* Settings */}
-      <button className="w-9 h-9 flex items-center justify-center rounded-xl bg-[#141414] text-[#666666] hover:text-[#A0A0A0] transition-colors">
-        <i className="ri-settings-line text-lg"></i>
-      </button>
+      <div className="w-9 h-9"></div>
     </header>
   );
 };
